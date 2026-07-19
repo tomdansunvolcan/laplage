@@ -1,0 +1,422 @@
+"""Mg-in-plagioclase diffusion chronometry: partitioning + apparent-melt diffusion.
+
+Python port of the validated MATLAB functions ``compute_partitioning.m``,
+``diffusion_core.m`` and ``diffusion_forward.m`` (see the Matlab version
+folder and methods.pdf for the full method description). Verified against
+the MATLAB implementation by ``test_regression.py`` / ``reference_values.json``.
+
+Method summary
+--------------
+Anorthite (An) is treated as fixed in time; Mg partitioning between plagioclase
+and melt depends on An and T through RTlnK(An, T) (four models). Initial and
+final equilibrium Mg profiles are reconstructed from the partitioning
+relationship, then Mg diffusion is solved in "apparent melt" space
+u = C * exp(-q), q = RTlnK/(R*T), where the An coupling appears as a static
+drift velocity V = dD/dx + D*dq/dx:
+
+    du/dt = D d2u/dx2 + V du/dx
+
+with a Dirichlet melt reservoir at the rim (x = 0) and either a no-flux core
+(partial profile, default) or a second Dirichlet rim (complete, rim-to-rim).
+The best-fit timescale minimises either the equal-weight RMSD or, when
+sigma_c is given, the effective-variance reduced chi-square
+sum(r^2 / (sigma_c^2 + (dc/dx)^2 sigma_x^2)) / (n-1).
+
+Units: x in micrometres, Mg in wt%, An in mol%, T in kelvin, durations in
+seconds; retrieved times in days.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass, field
+
+import numpy as np
+
+R_GAS = 8.3144621  # gas constant, J mol-1 K-1
+
+
+# --------------------------------------------------------------------------
+# Partitioning
+# --------------------------------------------------------------------------
+
+@dataclass
+class PartitioningResult:
+    """Outputs of compute_partitioning (mirrors the MATLAB struct P)."""
+    A: np.ndarray | float
+    B: np.ndarray | float
+    RTlnKMg_new: np.ndarray
+    RTlnKMg_EPMA: np.ndarray
+    C_Mg_liq_eq_rim: float
+    C_Mg_liq_eq: np.ndarray
+    C_Mg_liq_obs: np.ndarray
+    C_Mg_liq_initial: np.ndarray
+    C_Mg_plg_new: np.ndarray
+    C_Mg_plg_old: np.ndarray
+    rim_pos: int
+
+
+def compute_partitioning(An, x, Mg_epma, T_new, part_model, SiO2_melt_new,
+                         R=R_GAS, rim_pos=3, *, dMg_rim=0.0, dMg_init=0.0,
+                         A_custom=-34100.0, B_custom=-17400.0,
+                         complete=False) -> PartitioningResult:
+    """Mg-in-plagioclase partitioning and initial/final equilibrium profiles.
+
+    Parameters
+    ----------
+    An : array, smoothed anorthite (mol%)
+    x : array, position (um)
+    Mg_epma : array, measured Mg (wt%; may already include noise)
+    T_new : float, temperature (K)
+    part_model : 1=Bindeman 1998, 2=Mutch 2022, 3=custom linear, 4=Dohmen & Blundy 2014
+    SiO2_melt_new : float, melt SiO2 (wt%), used by models 2 and 4
+    rim_pos : int, rim nodes defining the initial melt step
+    dMg_rim, dMg_init : manual melt offsets (wt%) at the rim / interior
+    A_custom, B_custom : linear coefficients for part_model=3
+    complete : False = rim-core (one-sided step), True = rim-to-rim (both ends)
+    """
+    An = np.asarray(An, float).ravel()
+    x = np.asarray(x, float).ravel()
+    Mg = np.asarray(Mg_epma, float).ravel()
+    n = x.size
+    XAn = 0.01 * An
+
+    if part_model == 1:      # Bindeman et al. 1998 (linear, negative Mg-An)
+        A, B = -26100.0, -25700.0
+        RTlnK = A * XAn + B
+
+    elif part_model == 2:    # Mutch et al. 2022 (piecewise, C1-I1 transition)
+        a1, a2, a3, a4 = 16.9e3, -37.2e3, 0.83e3, -83.3e3
+        XAn_CI = 0.12 + 0.00038 * T_new          # transition XAn (T-dependent)
+        dev = XAn - XAn_CI
+        lo = dev <= 0                            # below transition: slope a1 (>0)
+        RTlnK = np.where(lo, a1 * dev, (a1 + a2) * dev) + a3 * SiO2_melt_new + a4
+        # per-node A,B set analytically from the known slopes (reference only;
+        # the diffusion uses the RTlnK field directly)
+        c0 = a3 * SiO2_melt_new + a4
+        A = np.where(lo, a1, a1 + a2)
+        B = np.where(lo, c0 - a1 * XAn_CI, c0 - (a1 + a2) * XAn_CI)
+
+    elif part_model == 3:    # custom linear model
+        A, B = float(A_custom), float(B_custom)
+        RTlnK = A * XAn + B
+
+    elif part_model == 4:    # Dohmen & Blundy 2014 (lattice strain)
+        KCa = math.exp((-19107 + 467 * SiO2_melt_new) / (R * T_new))
+        rMg, rCa = 0.89, 1.12
+        EM = 120.03824 - 0.3686 * XAn
+        T_ref = 1290 + 273.15
+        rM = 1.2895 + 0.00013 * (T_new - T_ref) + (-0.0952 - 0.00004 * (T_new - T_ref)) * XAn
+        KMg = KCa * np.exp(-910.17 * (EM / T_new)
+                           * ((rM / 2) * (rCa**2 - rMg**2) - (1 / 3) * (rCa**3 - rMg**3)))
+        RTlnK = R * T_new * np.log(KMg)
+        A, B = np.polyfit(XAn, RTlnK, 1)         # linearised reference A,B
+    else:
+        raise ValueError(f"part_model must be 1-4 (got {part_model})")
+
+    # --- equivalent melt compositions --------------------------------------
+    expq = np.exp(RTlnK / (R * T_new))
+    C_liq_eq_rim = Mg[0] / expq[0] + dMg_rim
+    C_liq_eq = np.full(n, C_liq_eq_rim)
+    C_liq_obs = Mg / expq
+
+    # --- step-like initial melt profile ------------------------------------
+    if complete:
+        # rim-to-rim: rim_pos nodes at BOTH ends, central plateau between
+        rim_pos = max(1, min(round(rim_pos), (n - 1) // 2))
+        lo_pl = min(rim_pos + 10, n)             # 1-based, as in MATLAB
+        hi_pl = max(lo_pl, n - rim_pos - 9)
+        plateau = C_liq_obs[lo_pl - 1:hi_pl].mean() + dMg_init
+        C_liq_init = np.full(n, plateau)
+        C_liq_init[:rim_pos] = C_liq_eq_rim
+        C_liq_init[n - rim_pos:] = C_liq_eq_rim
+    else:
+        # partial (rim-core, default): step at rim_pos, core plateau beyond
+        rim_pos = max(1, min(round(rim_pos), n - 1))
+        ci_start = min(rim_pos + 10, n)          # 1-based
+        C_liq_init = np.empty(n)
+        C_liq_init[:rim_pos] = C_liq_eq_rim
+        C_liq_init[rim_pos:] = C_liq_obs[ci_start - 1:].mean() + dMg_init
+
+    RTlnK_EPMA = R * T_new * np.log(Mg / C_liq_eq_rim)
+
+    # --- equilibrium plagioclase profiles before/after mixing --------------
+    C_plg_new = C_liq_eq_rim * expq              # final (eq. with rim melt)
+    C_plg_old = C_liq_init * expq                # initial (pre-mixing)
+
+    return PartitioningResult(A=A, B=B, RTlnKMg_new=RTlnK, RTlnKMg_EPMA=RTlnK_EPMA,
+                              C_Mg_liq_eq_rim=C_liq_eq_rim, C_Mg_liq_eq=C_liq_eq,
+                              C_Mg_liq_obs=C_liq_obs, C_Mg_liq_initial=C_liq_init,
+                              C_Mg_plg_new=C_plg_new, C_Mg_plg_old=C_plg_old,
+                              rim_pos=rim_pos)
+
+
+# --------------------------------------------------------------------------
+# Diffusion (apparent-melt formulation)
+# --------------------------------------------------------------------------
+
+@dataclass
+class DiffusionResult:
+    """Outputs of diffusion_core (mirrors the MATLAB struct out).
+
+    ``min_idx`` is 0-based (Python convention); the MATLAB struct is 1-based.
+    """
+    c_best: np.ndarray
+    c_final: np.ndarray
+    misfit: np.ndarray
+    time_days: np.ndarray
+    best_time_days: float
+    min_idx: int
+    best_score: float
+    best_rmsd: float
+    best_chi2red: float
+    weighted: bool
+    DMg: np.ndarray = field(repr=False, default=None)
+
+
+def diffusion_core(An, x, Mg_target, P: PartitioningResult, T_new, R=R_GAS,
+                   duration_s=10 * 365 * 24 * 3600.0, both_rim=False,
+                   upwind=False, sigma_c=None, sigma_x=0.0) -> DiffusionResult:
+    """One Mg diffusion run in apparent-melt space; returns the best fit vs Mg_target.
+
+    both_rim : False = no-flux core (partial profile, default);
+               True  = both ends Dirichlet at the same rim value (rim-to-rim).
+    upwind   : False = centered advection (2nd-order, default);
+               True  = 1st-order sign-based upwind (robust on very sharp An steps).
+    sigma_c  : analytical Mg uncertainty (wt%). If given (>0) the misfit is the
+               effective-variance reduced chi-square; otherwise the plain RMSD.
+    sigma_x  : spatial (positional) uncertainty (um) for the weighted misfit.
+    """
+    An = np.asarray(An, float).ravel()
+    x = np.asarray(x, float).ravel()
+    Mg_target = np.asarray(Mg_target, float).ravel()
+    nodes = An.size
+    XAn = 0.01 * An
+    use_weighted = sigma_c is not None and sigma_c > 0
+
+    # Mg diffusivity, Van Orman et al. 2014, um^2/s
+    DMg = np.exp(-6.06 - 7.96 * XAn - 287000.0 / (R * T_new)) * 1e12
+
+    # static potential field q = RTlnK/(R*T) and the melt mapping exp(q)
+    q = np.asarray(P.RTlnKMg_new, float) / (R * T_new)
+    expq = np.exp(q)
+
+    dx = float(np.mean(np.gradient(x)))
+
+    # static advection velocity V = dD/dx + D*dq/dx (centered interior, one-sided ends)
+    D_difx = np.empty(nodes)
+    q_difx = np.empty(nodes)
+    D_difx[1:-1] = (DMg[2:] - DMg[:-2]) / (2 * dx)
+    q_difx[1:-1] = (q[2:] - q[:-2]) / (2 * dx)
+    D_difx[0] = (DMg[1] - DMg[0]) / dx
+    D_difx[-1] = (DMg[-1] - DMg[-2]) / dx
+    q_difx[0] = (q[1] - q[0]) / dx
+    q_difx[-1] = (q[-1] - q[-2]) / dx
+    V = D_difx + DMg * q_difx
+
+    # explicit stability: diffusion limit + advection CFL
+    dt_diff = float(np.min(0.45 * dx**2 / DMg))
+    vmax = float(np.max(np.abs(V)))
+    dt_adv = 0.9 * dx / vmax if vmax > 0 else math.inf
+    dt = min(dt_diff, dt_adv)
+    timesteps = int(math.ceil(duration_s / dt))
+
+    # work in apparent-melt space: u = C/exp(q)
+    u = np.asarray(P.C_Mg_plg_old, float) / expq   # initial condition
+    u_rim = P.C_Mg_plg_new[0] / expq[0]            # fixed rim apparent melt
+
+    misfit = np.zeros(timesteps)
+    time_days = np.zeros(timesteps)
+    best_score = math.inf
+    best_rmsd_val = math.inf
+    c_best = u * expq
+    min_idx = 0
+
+    Vi = V[1:-1]
+    Di = DMg[1:-1]
+    for j in range(timesteps):
+        u_old = u.copy()
+
+        dif2 = (u_old[2:] - 2 * u_old[1:-1] + u_old[:-2]) / dx**2
+        if upwind:  # sign-based 1st-order upwind
+            dif1 = np.where(Vi >= 0,
+                            (u_old[2:] - u_old[1:-1]) / dx,
+                            (u_old[1:-1] - u_old[:-2]) / dx)
+        else:       # centered (2nd-order)
+            dif1 = (u_old[2:] - u_old[:-2]) / (2 * dx)
+        u[1:-1] = u_old[1:-1] + dt * (Di * dif2 + Vi * dif1)
+
+        # rim: Dirichlet melt reservoir, pin only the surface node
+        u[0] = u_rim
+
+        if both_rim:
+            # complete (rim-to-rim): far end pinned to the same rim value
+            u[-1] = u_rim
+        else:
+            # core: no-flux (du/dx = 0), ghost node u[n] = u[n-2]
+            un_dif2 = (u_old[-2] - 2 * u_old[-1] + u_old[-2]) / dx**2
+            u[-1] = u_old[-1] + dt * (DMg[-1] * un_dif2)
+
+        # back-transform to real Mg-in-plag and score against the target
+        c = u * expq
+        r = c - Mg_target
+        rmsd = math.sqrt(float(np.sum(r**2)) / nodes)
+        if use_weighted:
+            slope = np.gradient(c) / dx
+            veff = sigma_c**2 + (slope * sigma_x)**2
+            score = float(np.sum(r**2 / veff)) / (nodes - 1)
+        else:
+            score = rmsd
+        misfit[j] = score
+        time_days[j] = (j + 1) * dt / 86400.0
+        if score < best_score:
+            best_score = score
+            best_rmsd_val = rmsd
+            c_best = c.copy()
+            min_idx = j
+
+    return DiffusionResult(c_best=c_best, c_final=u * expq, misfit=misfit,
+                           time_days=time_days, best_time_days=time_days[min_idx],
+                           min_idx=min_idx, best_score=misfit[min_idx],
+                           best_rmsd=best_rmsd_val,
+                           best_chi2red=best_score if use_weighted else math.nan,
+                           weighted=use_weighted, DMg=DMg)
+
+
+# --------------------------------------------------------------------------
+# Diffusion (forward-only, no fitting)
+# --------------------------------------------------------------------------
+
+@dataclass
+class ForwardResult:
+    """Outputs of diffusion_forward (mirrors the MATLAB struct out)."""
+    c_snap: np.ndarray         # [n_times x nodes] Mg profiles at the snapshots
+    u_snap: np.ndarray         # same, apparent-melt space u = C*exp(-q)
+    t_snap_days: np.ndarray    # actual snapshot times (days), same order as requested
+    dt: float
+    DMg: np.ndarray = field(repr=False, default=None)
+    V: np.ndarray = field(repr=False, default=None)
+
+
+def diffusion_forward(An, x, P: PartitioningResult, T_new, R=R_GAS,
+                      times_s=(1 * 365 * 24 * 3600.0, 10 * 365 * 24 * 3600.0,
+                                100 * 365 * 24 * 3600.0),
+                      both_rim=False, upwind=False) -> ForwardResult:
+    """Forward Mg diffusion: profile snapshots at requested times, no fitting.
+
+    Same apparent-melt numerics as diffusion_core (centered/upwind advection,
+    Dirichlet rim, no-flux core or rim-to-rim), but the model is integrated
+    once from the initial profile P.C_Mg_plg_old up to max(times_s), and the
+    Mg profile is captured at each requested time (the nearest time step, so
+    actual times can differ from requested by up to dt).
+
+    times_s : sequence of snapshot times in seconds, any order.
+    both_rim, upwind : same meaning as diffusion_core.
+    """
+    An = np.asarray(An, float).ravel()
+    x = np.asarray(x, float).ravel()
+    nodes = An.size
+    XAn = 0.01 * An
+    times_s = np.asarray(times_s, float).ravel()
+
+    # Mg diffusivity, Van Orman et al. 2014, um^2/s
+    DMg = np.exp(-6.06 - 7.96 * XAn - 287000.0 / (R * T_new)) * 1e12
+
+    # static potential field q = RTlnK/(R*T) and the melt mapping exp(q)
+    q = np.asarray(P.RTlnKMg_new, float) / (R * T_new)
+    expq = np.exp(q)
+
+    dx = float(np.mean(np.gradient(x)))
+
+    # static advection velocity V = dD/dx + D*dq/dx (centered interior, one-sided ends)
+    D_difx = np.empty(nodes)
+    q_difx = np.empty(nodes)
+    D_difx[1:-1] = (DMg[2:] - DMg[:-2]) / (2 * dx)
+    q_difx[1:-1] = (q[2:] - q[:-2]) / (2 * dx)
+    D_difx[0] = (DMg[1] - DMg[0]) / dx
+    D_difx[-1] = (DMg[-1] - DMg[-2]) / dx
+    q_difx[0] = (q[1] - q[0]) / dx
+    q_difx[-1] = (q[-1] - q[-2]) / dx
+    V = D_difx + DMg * q_difx
+
+    # explicit stability: diffusion limit + advection CFL
+    dt_diff = float(np.min(0.45 * dx**2 / DMg))
+    vmax = float(np.max(np.abs(V)))
+    dt_adv = 0.9 * dx / vmax if vmax > 0 else math.inf
+    dt = min(dt_diff, dt_adv)
+
+    # snapshot step indices (nearest step; time 0 -> initial profile)
+    snap_steps = np.maximum(0, np.round(times_s / dt)).astype(int)
+    timesteps = int(np.max(snap_steps))
+
+    u = np.asarray(P.C_Mg_plg_old, float) / expq   # initial condition
+    u_rim = P.C_Mg_plg_new[0] / expq[0]
+
+    nt = times_s.size
+    c_snap = np.zeros((nt, nodes))
+    u_snap = np.zeros((nt, nodes))
+    t_snap = np.zeros(nt)
+    hit = snap_steps == 0                          # t=0 snapshots = initial profile
+    if np.any(hit):
+        c_snap[hit] = u * expq
+        u_snap[hit] = u
+
+    Vi = V[1:-1]
+    Di = DMg[1:-1]
+    for j in range(1, timesteps + 1):
+        u_old = u.copy()
+
+        dif2 = (u_old[2:] - 2 * u_old[1:-1] + u_old[:-2]) / dx**2
+        if upwind:
+            dif1 = np.where(Vi >= 0,
+                            (u_old[2:] - u_old[1:-1]) / dx,
+                            (u_old[1:-1] - u_old[:-2]) / dx)
+        else:
+            dif1 = (u_old[2:] - u_old[:-2]) / (2 * dx)
+        u[1:-1] = u_old[1:-1] + dt * (Di * dif2 + Vi * dif1)
+
+        # rim: Dirichlet melt-reservoir BC, pins only the outermost node
+        u[0] = u_rim
+
+        if both_rim:
+            # complete (rim-to-rim): far end also pinned
+            u[-1] = u_rim
+        else:
+            # core: no-flux, ghost node u[n] = u[n-2]
+            un_dif2 = (u_old[-2] - 2 * u_old[-1] + u_old[-2]) / dx**2
+            u[-1] = u_old[-1] + dt * (DMg[-1] * un_dif2)
+
+        hit = snap_steps == j
+        if np.any(hit):
+            c_snap[hit] = u * expq
+            u_snap[hit] = u
+            t_snap[hit] = j * dt / 86400.0
+
+    return ForwardResult(c_snap=c_snap, u_snap=u_snap, t_snap_days=t_snap,
+                         dt=dt, DMg=DMg, V=V)
+
+
+def smooth_an(An_raw, window):
+    """Gaussian smoothing of the An profile (MATLAB smoothdata 'gaussian' equivalent).
+
+    window <= 1 returns the raw profile. Matches MATLAB's definition: a Gaussian
+    kernel of the given window length with std = window/5, normalised over
+    the in-bounds part at the edges.
+    """
+    An_raw = np.asarray(An_raw, float).ravel()
+    w = int(round(window))
+    if w <= 1:
+        return An_raw.copy()
+    n = An_raw.size
+    sigma = w / 5.0
+    # window offsets: -floor(w/2) .. ceil(w/2)-1 (even windows weight the
+    # element BEFORE the centre, matching MATLAB's movwindow convention)
+    offs = np.arange(-(w // 2), w - (w // 2))
+    kern = np.exp(-0.5 * (offs / sigma)**2)
+    out = np.empty(n)
+    for i in range(n):
+        idx = i + offs
+        ok = (idx >= 0) & (idx < n)
+        kk = kern[ok]
+        out[i] = np.sum(kk * An_raw[idx[ok]]) / np.sum(kk)
+    return out

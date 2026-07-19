@@ -1,0 +1,12 @@
+# Python
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# MATLAB
+*.asv
+*.mex*
+
+# OS
+.DS_Store
+Thumbs.db
