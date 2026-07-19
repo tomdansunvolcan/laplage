@@ -1,0 +1,22 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "LAPLAGE: Mg-in-plagioclase diffusion chronometry"
+abstract: >-
+  A MATLAB and Python toolkit for Mg-in-plagioclase diffusion chronometry,
+  using an apparent-melt formulation of the coupled An-Mg diffusion problem
+  with four selectable partitioning models. Includes batch-fitting (Monte
+  Carlo timescale retrieval against EPMA data) and forward-modeling tools.
+authors:
+  - family-names: "Shea"
+    given-names: "Thomas"
+    orcid: "https://orcid.org/0000-0001-7378-684X"
+repository-code: "https://github.com/tomdansunvolcan/laplage"
+license: MIT
+version: 1.0.0
+date-released: "2026-07-19"
+keywords:
+  - diffusion chronometry
+  - plagioclase
+  - magma timescales
+  - geochemistry
+  - volcanology
