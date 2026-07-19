@@ -33,7 +33,7 @@ a static drift velocity. See the accompanying manuscript for the full derivation
 
 If you use this software, please cite it — see [`CITATION.cff`](CITATION.cff) or use
 GitHub's "Cite this repository" button. A versioned, DOI-archived release is available
-via Zenodo: *[DOI badge to be added after the first release]*.
+via Zenodo: https://doi.org/10.5281/zenodo.21441514.
 
 ## License
 
