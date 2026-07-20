@@ -39,7 +39,7 @@ H.appName.Layout.Row = 1;  H.appName.Layout.Column = [1 2];
 
 cp = uipanel(G,'Title','Controls','FontWeight','bold');  cp.Layout.Column = 1;  cp.Layout.Row = 2;
 cg = uigridlayout(cp,[27 2]);
-cg.RowHeight = {26,26,26,18, 24,24,24,24,24, 34,18, 24,24, 24,18,20, 20,20,24, 24,24,24, 26,26,26,'1x',34};
+cg.RowHeight = {26,26,26,18, 24,24,24,24,24, 34,24, 24,24, 24,18,20, 20,20,24, 24,24,24, 26,26,26,'1x',34};
 cg.ColumnWidth = {135,'1x'};  cg.RowSpacing = 3;
 
 H.loadBtn = uibutton(cg,'Text','Load profile folder...','ButtonPushedFcn',@onLoadFolder);
@@ -66,10 +66,14 @@ H.SiO2    = addNum(cg,8,'SiO2 melt (wt%)',60,@onParam);
 H.Tmean   = addNum(cg,9,'T (C)',1000,@onParam);
 
 addLabel(cg,10,1,'rim_pos (nodes)');
-H.rim = uislider(cg,'Limits',[1 10],'Value',1,'MajorTicks',1:10,'ValueChangedFcn',@onRim);
+H.rim = uislider(cg,'Limits',[1 10],'Value',1,'MajorTicks',[1 10],'MajorTickLabels',{'1','10'}, ...
+    'ValueChangedFcn',@onRim,'Tag','rim');
 H.rim.Layout.Row = 10;  H.rim.Layout.Column = 2;
-H.rimLbl = uilabel(cg,'Text','rim_pos = 1','FontWeight','bold');
-H.rimLbl.Layout.Row = 11;  H.rimLbl.Layout.Column = [1 2];
+H.rimLbl = uilabel(cg,'Text','rim_pos = 1','FontWeight','bold','Tag','rimLbl');
+H.rimLbl.Layout.Row = 11;  H.rimLbl.Layout.Column = 1;
+H.rimEdit = uieditfield(cg,'numeric','Value',1,'Limits',[1 10],'RoundFractionalValues','on', ...
+    'ValueChangedFcn',@onRimEdit,'Tag','rimEdit');
+H.rimEdit.Layout.Row = 11;  H.rimEdit.Layout.Column = 2;
 
 H.MgRim = addNum(cg,12,'Rim melt Mg (wt%)',1.0,@onParam);       % final melt (eq. with rim)
 H.MgInt = addNum(cg,13,'Interior melt Mg (wt%)',2.0,@onParam);  % initial interior melt
@@ -233,9 +237,13 @@ setRunEnabled(false);
 
         H.profLbl.Text = sprintf('%d/%d:  %s  (%d nodes)',idx,D.np,pr.name,numel(D.x));
         n = numel(D.x);
-        H.rim.Limits = [1 n-1];
-        H.rim.MajorTicks = 1:max(2,round((n-1)/8)):n-1;
-        if H.rim.Value > n-1, H.rim.Value = 3; end
+        maxNode = max(2,n-1);
+        H.rim.Limits = [1 maxNode];
+        H.rim.MajorTicks = [1 maxNode];
+        H.rim.MajorTickLabels = {'1',num2str(maxNode)};
+        if H.rim.Value > maxNode, H.rim.Value = 3; end
+        H.rimEdit.Limits = [1 maxNode];  H.rimEdit.Value = H.rim.Value;
+        H.rimLbl.Text = sprintf('rim_pos = %d',H.rim.Value);
         setRunEnabled(true);
         H.result.Text = '';
         Last.has = false;   % invalidate any previously saved-profile state
@@ -260,7 +268,14 @@ setRunEnabled(false);
 
     function onRim(~,~)
         H.rim.Value = round(H.rim.Value);
+        H.rimEdit.Value = H.rim.Value;
         H.rimLbl.Text = sprintf('rim_pos = %d',H.rim.Value);
+        if D.loaded, drawPartition(); end
+    end
+    function onRimEdit(~,~)
+        v = max(H.rim.Limits(1),min(H.rim.Limits(2),round(H.rimEdit.Value)));
+        H.rimEdit.Value = v;  H.rim.Value = v;
+        H.rimLbl.Text = sprintf('rim_pos = %d',v);
         if D.loaded, drawPartition(); end
     end
 
@@ -566,7 +581,7 @@ setRunEnabled(false);
     function setRunEnabled(tf)
         s = matlab.lang.OnOffSwitchState(tf);
         H.runBtn.Enable = s;  H.exportBtn.Enable = s;  H.saveBtn.Enable = s;
-        H.model.Enable = s;  H.rim.Enable = s;  H.loadInitBtn.Enable = s;
+        H.model.Enable = s;  H.rim.Enable = s;  H.rimEdit.Enable = s;  H.loadInitBtn.Enable = s;
         H.prevNav.Enable = s;  H.nextNav.Enable = s;
     end
 end

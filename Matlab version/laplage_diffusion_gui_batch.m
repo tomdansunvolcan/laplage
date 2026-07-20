@@ -44,7 +44,7 @@ H.appName.Layout.Row = 1;  H.appName.Layout.Column = [1 2];
 
 cp = uipanel(G,'Title','Controls','FontWeight','bold');  cp.Layout.Column = 1;  cp.Layout.Row = 2;
 cg = uigridlayout(cp,[33 2]);
-cg.RowHeight = {26,17,26,24,17,24, 24,24,24,24,24, 24,34,15,24,24, 26,17,20, 20,20,24,24,24,24,24, 26,26,26,26,26, '1x',34};
+cg.RowHeight = {26,17,26,24,17,24, 24,24,24,24,24, 24,34,24,24,24, 26,17,20, 20,20,24,24,24,24,24, 26,26,26,26,26, '1x',34};
 cg.ColumnWidth = {145,'1x'};  cg.RowSpacing = 3;
 
 H.loadBtn = uibutton(cg,'Text','Load dataset (.xlsx)...','ButtonPushedFcn',@onLoad,'Tag','loadBtn');
@@ -80,10 +80,14 @@ H.Tmean.Tag = 'Tmean';
 H.Tsig    = addNum(cg,12,'T sigma (C)',50,[]);
 
 addLabel(cg,13,1,'rim_pos (nodes)');
-H.rim = uislider(cg,'Limits',[1 10],'Value',3,'MajorTicks',1:10,'ValueChangedFcn',@onRim,'Tag','rim');
+H.rim = uislider(cg,'Limits',[1 10],'Value',3,'MajorTicks',[1 10],'MajorTickLabels',{'1','10'}, ...
+    'ValueChangedFcn',@onRim,'Tag','rim');
 H.rim.Layout.Row = 13;  H.rim.Layout.Column = 2;
 H.rimLbl = uilabel(cg,'Text','rim_pos = 3','FontWeight','bold');
-H.rimLbl.Layout.Row = 14;  H.rimLbl.Layout.Column = [1 2];
+H.rimLbl.Layout.Row = 14;  H.rimLbl.Layout.Column = 1;
+H.rimEdit = uieditfield(cg,'numeric','Value',3,'Limits',[1 10],'RoundFractionalValues','on', ...
+    'ValueChangedFcn',@onRimEdit,'Tag','rimEdit');
+H.rimEdit.Layout.Row = 14;  H.rimEdit.Layout.Column = 2;
 
 H.dMgRim  = addNum(cg,15,'Rim melt offset (wt%)',0,@onParam);
 H.dMgInit = addNum(cg,16,'Interior melt offset (wt%)',0,@onParam);
@@ -102,7 +106,7 @@ H.complete.Layout.Row = 20;  H.complete.Layout.Column = [1 2];
 H.upwind = uicheckbox(cg,'Text','Upwind advection (vs centered)','Value',false);
 H.upwind.Layout.Row = 21;  H.upwind.Layout.Column = [1 2];
 H.smooth  = addNum(cg,22,'An smooth window',1,@onParam);   % Gaussian window; 1 = none (default)
-H.sigMg   = addNum(cg,23,'Mg sigma (wt%)',0.0020,[]);      % = sigma_c in the misfit
+H.sigMg   = addNum(cg,23,'Mg sigma (wt%)',0.0020,@onParam); % = sigma_c in the misfit; also sets the plotted error bars
 H.sigx    = addNum(cg,24,'Spatial sigma_x (um)',0,[]);     % 0 = concentration-only RMSD
 H.dur     = addNum(cg,25,'Duration (yr)',10,[]);
 H.N       = addNum(cg,26,'N samples',1000,[]);
@@ -337,10 +341,14 @@ setRunEnabled(false);
         H.smooth.Value=p.smooth; H.complete.Value=p.complete; H.upwind.Value=p.upwind;
         H.sigMg.Value=p.sigMg; H.sigx.Value=p.sigx; H.dur.Value=p.dur; H.N.Value=p.N;
         nodes=numel(D.profiles(idx).x);
-        H.rim.Limits=[1 max(2,nodes-1)];
-        H.rim.MajorTicks=1:max(2,round((nodes-1)/8)):max(2,nodes-1);
-        rimv=min(max(round(p.rim),1),max(2,nodes-1));
-        H.rim.Value=rimv;  H.rimLbl.Text=sprintf('rim_pos = %d',rimv);
+        maxNode=max(2,nodes-1);
+        H.rim.Limits=[1 maxNode];
+        H.rim.MajorTicks=[1 maxNode];
+        H.rim.MajorTickLabels={'1',num2str(maxNode)};
+        rimv=min(max(round(p.rim),1),maxNode);
+        H.rim.Value=rimv;
+        H.rimEdit.Limits=[1 maxNode];  H.rimEdit.Value=rimv;
+        H.rimLbl.Text=sprintf('rim_pos = %d',rimv);
         updateCustomEnable();
     end
 
@@ -351,7 +359,14 @@ setRunEnabled(false);
     end
     function onRim(~,~)
         H.rim.Value=round(H.rim.Value);
+        H.rimEdit.Value=H.rim.Value;
         H.rimLbl.Text=sprintf('rim_pos = %d',H.rim.Value);
+        if D.loaded, drawPartition(); end
+    end
+    function onRimEdit(~,~)
+        v=max(H.rim.Limits(1),min(H.rim.Limits(2),round(H.rimEdit.Value)));
+        H.rimEdit.Value=v;  H.rim.Value=v;
+        H.rimLbl.Text=sprintf('rim_pos = %d',v);
         if D.loaded, drawPartition(); end
     end
 
@@ -775,7 +790,7 @@ setRunEnabled(false);
         H.prevNav.Enable=s; H.nextNav.Enable=s; H.jump.Enable=s;
         H.previewBtn.Enable=s; H.mcBtn.Enable=s; H.runAllBtn.Enable=s;
         H.exportBtn.Enable=s; H.saveBtn.Enable=s; H.useInitBtn.Enable=s;
-        H.model.Enable=s; H.rim.Enable=s;
+        H.model.Enable=s; H.rim.Enable=s; H.rimEdit.Enable=s;
     end
 end
 
