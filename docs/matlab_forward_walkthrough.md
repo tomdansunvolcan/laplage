@@ -63,7 +63,7 @@ automatically.
 If you loaded a multi-profile spreadsheet (Option B), use **`< Prev`** / **`Next >`**
 to step through profiles one at a time. Each time you move to a new profile:
 - the rim_pos slider's range/ticks are rebuilt for that profile's node count (and reset
-  to 3 if the previous rim_pos no longer fits). In the synthetic profile that loads by default, there are 451 x nodes and we can set the rim position to node 150. We can also set the profile type to 'rim-to-rim' since the profile goes from one side of the crystal to the other (see §5.9 below).
+  to 3 if the previous rim_pos no longer fits). In the synthetic profile that loads by default, there are 451 x nodes and we can set the rim position to node 150. We can also set **Boundary conditions** to *Rim-to-rim (complete)* since the profile goes from one side of the crystal to the other (see §5.9 below).
 - any custom initial profile you'd loaded is cleared (see §5.5 below) — it was built
   for the previous profile's node count and won't generally match the new one,
 - the Partitioning tab redraws for the new profile, and the Forward model tab is
@@ -115,10 +115,21 @@ All of these live in the Controls panel, in order top to bottom:
    *initial* interior plateau (before any diffusion).
 8. **Load initial Mg profile...** / **Use loaded profile as initial condition** — see
    §7 below (multi-episode / 2-step workflow) — skip this on a first run.
-9. **Complete profile (rim-to-rim)** — off by default. If your profile is a *complete*
-   crystal cross-section (rim-to-rim, not just rim-to-core), tick this: the model then
-   pins **both** ends to the rim melt value and puts the step at both ends, instead of
-   treating the far end as a no-flux core boundary.
+9. **Boundary conditions** — a dropdown with three options. The rim (first node) is
+   always a Dirichlet melt reservoir; this sets what happens at the *far* end of the
+   traverse.
+   - *Core: no-flux (partial)* — the default. A Neumann boundary: the crystal beyond
+     the end of the traverse is taken to be in local partitioning equilibrium with the
+     last node. Exact if the profile ends at the crystal centre.
+   - *Core: fixed at initial (partial)* — a Dirichlet boundary pinned at the inferred
+     initial core composition, i.e. the unmeasured crystal acts as an unlimited
+     reservoir.
+   - *Rim-to-rim (complete)* — for a *complete* crystal cross-section (rim-to-rim, not
+     just rim-to-core): the model pins **both** ends to the rim melt value and puts the
+     step at both ends.
+
+   The two partial-profile options bracket the plausible interior behaviour (no
+   exchange versus unlimited exchange with the unmeasured part of the crystal).
 10. **Upwind advection (vs centered)** — off by default (centered, 2nd-order). Tick
     this if your An profile has a very sharp step and the centered scheme produces
     visible oscillations near it — upwind is more numerically robust but more
@@ -131,7 +142,7 @@ All of these live in the Controls panel, in order top to bottom:
 Every change to any of these (except the three times below) immediately redraws the
 Partitioning tab so you can see the effect before running anything.
 
-In the example below, the **Mutch2022** partitioning model is chosen, the **rim position** slider is set to node 150, the profile is set to **rim-to-rim**, and **upwind advection** is chosen to maintain numerical stability for the abrupt step-like change in An of the example profile 1. **Rim melt Mg (wt%)** is set to 1.92 wt.% and **Interior melt Mg (wt%)** is set to 2.62 wt.%.
+In the example below, the **Mutch2022** partitioning model is chosen, the **rim position** slider is set to node 150, **Boundary conditions** is set to *Rim-to-rim (complete)*, and **upwind advection** is chosen to maintain numerical stability for the abrupt step-like change in An of the example profile 1. **Rim melt Mg (wt%)** is set to 1.92 wt.% and **Interior melt Mg (wt%)** is set to 2.62 wt.%.
 ![alt text](images/matlab_forward_walkthrough/window_partitioning_filled.png)
 
 
@@ -209,7 +220,7 @@ composition, then a later period where the rim melt composition changed.
 4. With that checkbox ticked, the model no longer reconstructs a rim/interior step
    from **Rim melt Mg** / **Interior melt Mg** — instead it starts *exactly* from the
    loaded profile shape. Change **Rim melt Mg** to the new episode's rim condition (and
-   any other parameters you want for episode 2 — T, rim_pos, complete/upwind, new
+   any other parameters you want for episode 2 — T, rim_pos, boundary conditions, upwind, new
    snapshot times), then click **Run forward model** again.
 5. The Forward model tab now shows episode 2's evolution starting from episode 1's
    final shape, diffusing on toward the new rim condition.

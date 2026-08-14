@@ -104,9 +104,22 @@ stick until you change them yourself.
    the true melt composition differs slightly from what the rim/interior data implies.
 6. **Use fits as step-2 initial condition** / **Use these as the initial condition
    (step 2)** — see §8 (multi-episode workflow) — skip on a first run.
-7. **Complete profile (rim-to-rim)** — off by default. Tick for a complete
-   crystal cross-section (both ends pinned to the rim melt, step at both ends) instead
-   of treating the far end as a no-flux core boundary.
+7. **Boundary conditions** — a dropdown with three options. The rim (first node) is
+   always a Dirichlet melt reservoir; this sets what happens at the *far* end of the
+   traverse.
+   - *Core: no-flux (partial)* — the default. A Neumann boundary: the crystal beyond
+     the end of the traverse is taken to be in local partitioning equilibrium with the
+     last measured node. Exact if the profile ends at the crystal centre.
+   - *Core: fixed at initial (partial)* — a Dirichlet boundary pinned at the inferred
+     initial core composition, i.e. the unmeasured crystal acts as an unlimited
+     reservoir.
+   - *Rim-to-rim (complete)* — for a complete crystal cross-section: both ends are
+     pinned to the rim melt, with a step at both ends.
+
+   The two partial-profile options are the limiting cases of *no* exchange and
+   *unlimited* exchange with the unmeasured part of the crystal, so they bracket the
+   plausible range. See the **interior BC influence** diagnostic in §7 for when the
+   choice actually matters.
 8. **Upwind advection (vs centered)** — off by default (centered). Tick if a sharp An
    step makes the centered scheme oscillate.
 9. **An smooth window** — default 1 (no smoothing). Gaussian smoothing on the raw An
@@ -124,7 +137,7 @@ stick until you change them yourself.
 Changing any parameter (except the MC-only ones: T sigma, Mg sigma, sigma_x, duration,
 N) immediately redraws the Partitioning tab.
 
-In the example below, **profile 2/23** is selected (HOR_1_C1_P2), the **Custom** partitioning model is chosen, **SiO2 (wt%)** is set to 50 wt.%, **T mean (C)** is set to 1190, **T sigma (C)** is set to 25, the **rim position** slider is set to node 9, the **rim-to-rim** option is left unchecked, and **upwind advection** is chosen to maintain numerical stability for the abrupt step-like change in An of the example profile 2. 
+In the example below, **profile 2/23** is selected (HOR_1_C1_P2), the **Custom** partitioning model is chosen, **SiO2 (wt%)** is set to 50 wt.%, **T mean (C)** is set to 1190, **T sigma (C)** is set to 25, the **rim position** slider is set to node 9, **Boundary conditions** is left at *Core: no-flux (partial)*, and **upwind advection** is chosen to maintain numerical stability for the abrupt step-like change in An of the example profile 2. 
 
 ![alt text](images/matlab_batch_walkthrough/window_partitioning_filled.png)
 
@@ -167,14 +180,24 @@ otherwise RMSD).
 ## 7. Reading the Diffusion output tab
 
 - **top-left (stack)** — Mg-in-plagioclase vs position: initial, final-equilibrium,
-  best-fit curve, and the EPMA data with error bars. A red shaded band (if a MC run
-  has been done) shows the 95% range of MC best-fit profiles.
+  best-fit curve, and the EPMA data with error bars. A light grey curve labelled
+  *t_max* shows the model at the **full duration you entered**, i.e. how much further
+  it would keep evolving past the best fit — useful for checking that the duration
+  comfortably brackets the minimum. A red shaded band (if a MC run has been done)
+  shows the 95% range of MC best-fit profiles.
 - **middle (stacked under it)** — the An profile, for reference.
 - **bottom of left stack** — the same fit in fictive-melt space.
 - **top-right** — misfit (RMSD or reduced chi-square) vs trial time, with the best-fit
   time marked.
 - **bottom-right** — the Monte-Carlo timescale distribution histogram (log-spaced
   bins), only populated after a Full MC run.
+
+The results line under the controls also reports the **interior BC influence**: how far
+the last node of the profile drifted from its initial value by the best-fit time, as a
+percentage of the initial profile range. Below ~1–2 % the diffusion front never reached
+the end of the traverse, so the timescale does not depend on which interior boundary
+condition was used. Above that the run is flagged, and it is worth repeating it with the
+other core option and reporting the spread in timescales rather than a single value.
 
 ---
 
@@ -229,7 +252,7 @@ All outputs are written **next to the loaded spreadsheet**.
 
 | Action | Files written |
 |---|---|
-| Full Monte Carlo (this profile) / Run ALL profiles | `<file>_MC_summary.csv` (one row per fitted profile: every parameter + median/mean/std/geomean/percentiles/GSD/chi2red/RMSD) and `<file>_MC_timescales.csv` (columns = profile names, rows = the N raw MC timescales) — both rewritten in full each time either button runs |
+| Full Monte Carlo (this profile) / Run ALL profiles | `<file>_MC_summary.csv` (one row per fitted profile: every parameter, including the interior boundary condition, + median/mean/std/geomean/percentiles/GSD/chi2red/RMSD and the interior BC influence) and `<file>_MC_timescales.csv` (columns = profile names, rows = the N raw MC timescales) — both rewritten in full each time either button runs |
 | Export figures (PDF) | `<dataset>_<profile>_partitioning.pdf`, `<dataset>_<profile>_diffusion.pdf` |
 | Save best-fit profile | `An.mat`, `x.mat`, `Mg_epma.mat` in a folder you choose |
 

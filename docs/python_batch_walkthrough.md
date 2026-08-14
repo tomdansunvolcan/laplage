@@ -81,11 +81,18 @@ Same set as the MATLAB batch GUI, laid out in rows:
    (default 0/0) added on top of the data-derived rim/interior melt equilibrium values
    (same "offset, not absolute value" semantics as the MATLAB batch GUI — see its
    walkthrough §5 if you want the full explanation).
-5. **Complete profile (rim-to-rim)** / **Upwind advection (vs centered)** / **An
-   smooth** — same meaning as MATLAB: complete pins both ends to the rim melt; upwind
+5. **Boundary conditions** — a dropdown with three options, identical to the MATLAB
+   GUI. The rim (first node) is always a Dirichlet melt reservoir; this sets the *far*
+   end of the traverse: *Core: no-flux (partial)* (the default Neumann boundary, i.e.
+   the crystal beyond the traverse is in local partitioning equilibrium with the last
+   node), *Core: fixed at initial (partial)* (Dirichlet, pinned at the inferred initial
+   core, i.e. an unlimited reservoir), or *Rim-to-rim (complete)* (both ends pinned to
+   the rim melt). The two partial options bracket the plausible interior behaviour —
+   see the `bc_influence` diagnostic in §7 for when the choice matters.
+6. **Upwind advection (vs centered)** / **An smooth** — same meaning as MATLAB: upwind
    trades accuracy for robustness on sharp An steps; An smooth is a Gaussian window
    (1 = none).
-6. **Mg sigma** / **sigma_x um** / **Dur. (yr)** / **N samples** — analytical Mg
+7. **Mg sigma** / **sigma_x um** / **Dur. (yr)** / **N samples** — analytical Mg
    uncertainty (defaults 0.0020), spatial uncertainty (default 0, enables the
    effective-variance chi-square misfit if > 0), max trial duration (default 10 yr),
    and Monte Carlo sample count (default 1000).
@@ -93,7 +100,7 @@ Same set as the MATLAB batch GUI, laid out in rows:
 The partitioning plot updates live as you change most of these (the exceptions — T
 sigma, sigma_x, duration, N — only matter once you actually run a fit).
 
-In the example below, **profile 2/23** is selected (HOR_1_C1_P2), the **Custom** partitioning model is chosen, **SiO2 (wt%)** is set to 50 wt.%, **T mean (C)** is set to 1190, **T sigma (C)** is set to 25, the **rim position** slider is set to node 9, the **rim-to-rim** option is left unchecked, and **upwind advection** is chosen to maintain numerical stability for the abrupt step-like change in An of the example profile 2. **Mg sigma** is set to 0.005 (50 ppm), and **Duration** to 1 yr.
+In the example below, **profile 2/23** is selected (HOR_1_C1_P2), the **Custom** partitioning model is chosen, **SiO2 (wt%)** is set to 50 wt.%, **T mean (C)** is set to 1190, **T sigma (C)** is set to 25, the **rim position** slider is set to node 9, **Boundary conditions** is left at *Core: no-flux (partial)*, and **upwind advection** is chosen to maintain numerical stability for the abrupt step-like change in An of the example profile 2. **Mg sigma** is set to 0.005 (50 ppm), and **Duration** to 1 yr.
 
 ![alt text](images/python_batch_walkthrough/window_partitioning_filled.png)
 
@@ -139,7 +146,15 @@ the rim-step marker; initial/final Mg-in-plagioclase; the raw + smoothed An prof
 **Diffusion** (bottom, after a fit): best-fit Mg profile vs the EPMA data (with a red
 95% Monte-Carlo band, if a Full MC/Run ALL has completed), the same fit in fictive-melt
 space, misfit vs trial time, and the MC timescale histogram (log-spaced, only
-populated after a MC run). See the notebook's own "Reading the results" section at the
+populated after a MC run). Both profile panels also carry a light grey *t_max* curve:
+the model at the **full duration you entered**, showing how much further it would keep
+evolving past the best fit.
+
+Each fit also returns `bc_influence` — how far the last node drifted from its initial
+value by the best-fit time, as a fraction of the initial profile range. Below ~1–2 %
+the diffusion front never reached the end of the traverse and the timescale is
+independent of the interior boundary condition; above that, repeat the run with the
+other core option and report the spread rather than a single value. See the notebook's own "Reading the results" section at the
 bottom for the statistical interpretation (median vs GSD range, reduced chi-square).
 
 ---

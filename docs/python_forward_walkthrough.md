@@ -20,7 +20,7 @@ By default the Synthetic_profiles_forward spreadsheet is loaded and the paramete
 
 ![alt text](images/python_forward_walkthrough/panel_load.png)
 
-In the example below, **profile 1/9** is selected (step_below_30_40), the **Mutch2022** partitioning model is chosen, **SiO2 (wt%)** is set to 60 wt.%, **T mean (C)** is set to 1000, the **Rim melt Mg wt.%** is set to 1.92, the **Interior melt Mg wt.%** is set to 2.62, slider is set to node 150, the **rim-to-rim** option is checked, and **upwind advection** is chosen to maintain numerical stability for the abrupt step-like change in An of the example profile. 
+In the example below, **profile 1/9** is selected (step_below_30_40), the **Mutch2022** partitioning model is chosen, **SiO2 (wt%)** is set to 60 wt.%, **T mean (C)** is set to 1000, the **Rim melt Mg wt.%** is set to 1.92, the **Interior melt Mg wt.%** is set to 2.62, slider is set to node 150, **Boundary conditions** is set to *Rim-to-rim (complete)*, and **upwind advection** is chosen to maintain numerical stability for the abrupt step-like change in An of the example profile. 
 
 Three run times can be selected to see the progression of diffusion, here set to 0.1, 0.5 and 1 yr.
 
@@ -75,8 +75,14 @@ GUI's behavior, which also has no per-profile memory for the forward tool).
 4. **Init folder** + **Load initial Mg profile...** / **Use loaded profile as initial
    condition** — load a previously-saved profile as the starting shape instead of
    reconstructing a rim/interior step; see §7 (multi-episode workflow).
-5. **Complete profile (rim-to-rim)** / **Upwind advection (vs centered)** / **An
-   smooth** — same meaning as every other tool in this project.
+5. **Boundary conditions** — a dropdown with three options, identical to the MATLAB
+   forward GUI. The rim (first node) is always a Dirichlet melt reservoir; this sets
+   the *far* end of the traverse: *Core: no-flux (partial)* (the default Neumann
+   boundary), *Core: fixed at initial (partial)* (Dirichlet, pinned at the inferred
+   initial core), or *Rim-to-rim (complete)* (both ends pinned to the rim melt). The
+   two partial options bracket the plausible interior behaviour.
+6. **Upwind advection (vs centered)** / **An smooth** — same meaning as every other
+   tool in this project.
 
 Changing any of these except the three times below redraws the Partitioning figure
 immediately.

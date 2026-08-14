@@ -30,12 +30,16 @@ An = smooth_an(An_raw, 1)          # window 1 = no smoothing (default)
 P = compute_partitioning(An, x, Mg_wt, T_K, part_model=1, SiO2_melt_new=65,
                          rim_pos=3, dMg_rim=0.0, dMg_init=0.0, complete=False)
 o = diffusion_core(An, x, Mg_wt, P, T_K, duration_s=10*365*24*3600,
-                   both_rim=False, upwind=False, sigma_c=0.002, sigma_x=0)
+                   both_rim=False, upwind=False, sigma_c=0.002, sigma_x=0,
+                   core_bc="noflux")     # or "fixed"; ignored when both_rim=True
 print(o.best_time_days, o.best_rmsd, o.best_chi2red)
+print(o.bc_influence)   # interior-node drift at the best fit, as a fraction of
+                        # the initial profile range; <~0.01-0.02 means the
+                        # timescale does not depend on the interior boundary
 
 # --- forward modeling (no fitting; snapshots at requested times) ---
 fwd = diffusion_forward(An, x, P, T_K, times_s=[0.3, 1.37, 13.7] * np.array(365*24*3600.0),
-                        both_rim=False, upwind=False)
+                        both_rim=False, upwind=False, core_bc="noflux")
 print(fwd.t_snap_days, fwd.c_snap.shape)
 ```
 
@@ -50,10 +54,14 @@ the MATLAB side:
 2. update `laplage_diffusion.py` to match,
 3. run `python test_regression.py` — all checks must pass.
 
-The 9 fitting cases cover: all four partitioning models, the melt offsets,
+The 12 fitting cases cover: all four partitioning models, the melt offsets,
 the complete (rim-to-rim) boundary, the upwind scheme, the weighted
-(reduced chi-square) misfit, and the sharp-step synthetic Mutch profile
-(19,414 timesteps), plus MATLAB `smoothdata('gaussian', w)` for w = 2,4,5,8.
+(reduced chi-square) misfit, the sharp-step synthetic Mutch profile
+(19,414 timesteps), and the fixed-core interior boundary — including a
+deliberately truncated profile (dataset 3) short enough that the no-flux and
+fixed-core options give measurably different timescales, which is what pins
+that branch cross-language. Plus MATLAB `smoothdata('gaussian', w)` for
+w = 2,4,5,8.
 The 2 forward-model cases cover the default (centered, no-flux core) and
 upwind + complete (rim-to-rim) branches, each with 3 snapshot times.
 Partitioning and smoothing agree to ~1e-15 (machine precision); diffusion
