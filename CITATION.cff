@@ -12,8 +12,8 @@ authors:
     orcid: "https://orcid.org/0000-0001-7378-684X"
 repository-code: "https://github.com/tomdansunvolcan/laplage"
 license: MIT
-version: 1.0.0
-date-released: "2026-07-19"
+version: 1.1.0
+date-released: "2026-08-14"
 keywords:
   - diffusion chronometry
   - plagioclase
