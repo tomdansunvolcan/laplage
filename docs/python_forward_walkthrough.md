@@ -93,13 +93,14 @@ immediately.
 
 **Time 1 / 2 / 3 (yr)** (defaults 0.3 / 1.37 / 13.7) — up to three snapshot times; set
 any to 0 to skip that slot (at least one must be positive).
+Here, set it to 0.1, 0.5, and 1 yr for the example.
 
 Click **Run forward model**. This re-draws the Partitioning figure once more (to
 guarantee it reflects the exact parameters used), integrates the diffusion equation
 once up to the longest requested time, captures a snapshot at each requested time (the
 *nearest* simulation step), and draws the Forward-model figure. The status line reports
 the actual snapshot times used and the simulation's internal time step, e.g.
-*"Snapshots at 0.3 yr, 1.37 yr, 13.7 yr (dt = 0.0145 days)"*.
+*"Snapshots at 0.1 yr, 0.5 yr, 1 yr (dt = 0.0145 days)"*.
 
 For the example loaded, running the model yields the following figures:
 ![alt text](images/python_forward_walkthrough/run_forward_model.png)
@@ -150,7 +151,6 @@ For our example, the 1yr step 1 final model is loaded as initial Mg for step 2. 
 We run the diffusion model and obtain the following results panel:
 
 ![alt text](images/python_forward_walkthrough/2step_diffusion_result.png)
-
 ---
 
 ## 8. Outputs — what's created, and where

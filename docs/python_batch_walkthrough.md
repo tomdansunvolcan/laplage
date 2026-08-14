@@ -187,7 +187,6 @@ For our example, we readjust **rim_pos** to the first node, and set **dMg rim** 
 In the example below, a full Monte Carlo was run. The best fit Mg profile is adequate. In detail, the interior gradient seems now to be sharper than the model fit, implying that the user should enter a duration shorter than the best fit timescale obtained during step 1 to account for added diffusion that happens during step 2.
 
 ![alt text](images/python_batch_walkthrough/2step_results_montecarlo.png)
-
 ---
 
 ## 9. Outputs — what's created, and where

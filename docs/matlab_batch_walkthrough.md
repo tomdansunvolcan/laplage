@@ -24,7 +24,6 @@ Or press the play button
    output**). Everything is greyed out until a dataset is loaded.
 
 ![alt text](images/matlab_batch_walkthrough/empty_window.png)
-
 ---
 
 ## 2. Loading a dataset
@@ -41,7 +40,6 @@ the dataset label updates to e.g. `Mutch2021_profiles.xlsx (23 profiles)`, and t
 status line tells you where the two output CSVs (§9) will be written.
 
 ![alt text](images/matlab_batch_walkthrough/window_partitioning.png)
-
 ---
 
 ## 3. Navigating between profiles
@@ -137,10 +135,9 @@ stick until you change them yourself.
 Changing any parameter (except the MC-only ones: T sigma, Mg sigma, sigma_x, duration,
 N) immediately redraws the Partitioning tab.
 
-In the example below, **profile 2/23** is selected (HOR_1_C1_P2), the **Custom** partitioning model is chosen, **SiO2 (wt%)** is set to 50 wt.%, **T mean (C)** is set to 1190, **T sigma (C)** is set to 25, the **rim position** slider is set to node 9, **Boundary conditions** is left at *Core: no-flux (partial)*, and **upwind advection** is chosen to maintain numerical stability for the abrupt step-like change in An of the example profile 2. 
+In the example below, **profile 2/23** is selected (HOR_1_C1_P2), the **Custom** partitioning model is chosen, **SiO2 (wt%)** is set to 50 wt.%, **T mean (C)** is set to 1190, **T sigma (C)** is set to 25, the **rim position** slider is set to node 9, **Boundary conditions** is left at *Core: no-flux (partial)*, **upwind advection** is chosen to maintain numerical stability for the abrupt step-like change in An of the example profile 2, **Mg sigma** is taken as 0.005 wt.%. 
 
 ![alt text](images/matlab_batch_walkthrough/window_partitioning_filled.png)
-
 ---
 
 ## 6. Running a fit

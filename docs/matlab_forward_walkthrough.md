@@ -91,7 +91,7 @@ Use this tab to sanity-check your parameters *before* running the actual diffusi
 e.g. does the rim step look like it's where you expect, is the partitioning curve
 reasonable for this profile's An range.
 
-![alt text](images/matlab_forward_walkthrough/window_partitioning.png)
+![alt text](images/matlab_forward_walkthrough/load_profile_window.png)
 
 ---
 
@@ -146,7 +146,6 @@ In the example below, the **Mutch2022** partitioning model is chosen, the **rim 
 ![alt text](images/matlab_forward_walkthrough/window_partitioning_filled.png)
 
 
-
 ---
 
 ## 6. Entering snapshot times and running
@@ -171,7 +170,6 @@ simulation's internal time step, e.g. *"Snapshots at 0.3 yr, 1.37 yr, 13.7 yr (d
 
 For the example below, we entered 0.1, 0.5, and 1 yr.
 ![alt text](images/matlab_forward_walkthrough/window_model_run.png)
-
 ---
 
 ## 7. Reading the Forward model tab
@@ -235,7 +233,6 @@ clears the loaded custom initial condition, since it's tied to a specific node c
 and shape.
 
 ![alt text](images/matlab_forward_walkthrough/2step_model_results.png)
-
 ---
 
 ## 10. Outputs — what's created, and where
