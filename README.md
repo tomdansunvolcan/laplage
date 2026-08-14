@@ -29,6 +29,25 @@ melt depends on An and T through RTlnK(An, T). After a change of variable to the
 becomes a plain advection-diffusion equation for u, with the An coupling surviving as
 a static drift velocity. See the accompanying manuscript for the full derivation.
 
+### Boundary conditions
+
+The rim (first node) is always a Dirichlet melt reservoir. The far end of the traverse
+is set by the **Boundary conditions** dropdown:
+
+| Option | Meaning |
+| --- | --- |
+| Core: no-flux (partial) | Neumann interior, the default. In apparent-melt space this is du/dx = 0, i.e. the crystal beyond the traverse is in local partitioning equilibrium with the last measured node. Exact if the profile ends at the crystal center. |
+| Core: fixed at initial (partial) | Dirichlet interior pinned at the inferred initial core composition, i.e. the unmeasured crystal acts as an unlimited reservoir. |
+| Rim-to-rim (complete) | The profile spans the whole crystal, so the far end is a second rim pinned at the rim melt value. |
+
+The two partial-profile options are the limiting cases of no exchange and unlimited
+exchange with the unmeasured part of the crystal, so they bracket the plausible range.
+Every fit reports `bc_influence`: how far the interior node drifted from its initial
+value by the best-fit time, as a fraction of the initial profile range. Below roughly
+1–2 % the diffusion front never reached the truncation and the timescale does not
+depend on which interior condition was used; above that, run both and report the
+spread rather than a single value.
+
 ## Citation
 
 If you use this software, please cite it — see [`CITATION.cff`](CITATION.cff) or use

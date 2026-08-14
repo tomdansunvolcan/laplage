@@ -43,7 +43,11 @@ PART_MODEL = 1           # 1=Bindeman 2=Mutch 3=custom 4=Dohmen
 SIO2_MELT = 65.0         # melt SiO2 (wt%), used by Mutch/Dohmen partitioning
 RIM_POS = 3              # rim nodes setting the initial melt step
 AN_SMOOTH_WINDOW = 1     # Gaussian An smoothing window; 1 = none (default)
-COMPLETE = False         # False=rim-core (no-flux core); True=rim-to-rim
+COMPLETE = False         # False=rim-core (partial profile); True=rim-to-rim
+CORE_BC = "noflux"       # partial profiles only, ignored if COMPLETE:
+                         #   'noflux' = Neumann interior (default)
+                         #   'fixed'  = Dirichlet pinned at the initial core
+                         # the two bracket the plausible interior behaviour
 UPWIND = False           # False=centered advection; True=1st-order upwind
 SIGMA_X = 0.0            # spatial uncertainty (um); 0 = concentration-only
 DURATION_YR = 10.0       # max run duration (years), both episodes
@@ -136,13 +140,15 @@ def run_episode(profiles, ep, custom_init=None, label=""):
             Mg = pr['Mg'] + rng.standard_normal(nodes) * ep['SIGMA_MG']
             P, _ = compute_P_custom(An, pr['x'], Mg, Td[k], PART_MODEL, SIO2_MELT, RIM_POS, opts, cm)
             o = diffusion_core(An, pr['x'], Mg, P, Td[k], R, dur, both_rim=COMPLETE,
-                               upwind=UPWIND, sigma_c=ep['SIGMA_MG'], sigma_x=SIGMA_X)
+                               upwind=UPWIND, sigma_c=ep['SIGMA_MG'], sigma_x=SIGMA_X,
+                               core_bc=CORE_BC)
             t_all[k] = o.best_time_days
             cbest[k] = o.c_best
         Pref, used_custom = compute_P_custom(An, pr['x'], pr['Mg'], Tmu, PART_MODEL, SIO2_MELT,
                                              RIM_POS, opts, cm)
         oref = diffusion_core(An, pr['x'], pr['Mg'], Pref, Tmu, R, dur, both_rim=COMPLETE,
-                              upwind=UPWIND, sigma_c=ep['SIGMA_MG'], sigma_x=SIGMA_X)
+                              upwind=UPWIND, sigma_c=ep['SIGMA_MG'], sigma_x=SIGMA_X,
+                              core_bc=CORE_BC)
         # t_mean/t_std (plain arithmetic) are kept only for CSV compatibility
         # with the MATLAB batch GUI's columns -- they're a poor summary of
         # the right-skewed MC timescale distribution. t_gsd (geometric SD)
@@ -172,19 +178,20 @@ def write_csvs(results, ep, prefix):
     summary_path = OUT_DIR / f"{prefix}_MC_summary_py.csv"
     timescales_path = OUT_DIR / f"{prefix}_MC_timescales_py.csv"
     hdr = ["profile", "name", "part_model", "SiO2_wt", "T_mean_C", "T_sigma_K",
-           "sigma_Mg_wt", "sigma_x_um", "rim_pos", "An_smooth", "complete_BC", "upwind",
+           "sigma_Mg_wt", "sigma_x_um", "rim_pos", "An_smooth", "complete_BC", "core_BC", "upwind",
            "dMg_rim_wt", "dMg_init_wt", "A_custom", "B_custom", "N", "duration_yr",
            "t_median_d", "t_mean_d", "t_std_d", "t_geomean_d", "t_p2.5_d", "t_p97.5_d", "chi2red",
-           "t_gsd"]
+           "t_gsd", "bc_influence"]
     with open(summary_path, "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(hdr)
         for r in results:
             w.writerow([r['num'], r['name'], PART_MODEL, SIO2_MELT, ep['T_MEAN_C'], ep['T_SIGMA'],
-                        ep['SIGMA_MG'], SIGMA_X, RIM_POS, AN_SMOOTH_WINDOW, COMPLETE, UPWIND,
+                        ep['SIGMA_MG'], SIGMA_X, RIM_POS, AN_SMOOTH_WINDOW, COMPLETE, CORE_BC, UPWIND,
                         ep['DMG_RIM'], ep['DMG_INIT'], ep['A_CUSTOM'], ep['B_CUSTOM'],
                         ep['N'], DURATION_YR, r['t_median'], r['t_mean'], r['t_std'], r['t_geomean'],
-                        r['t_p2_5'], r['t_p97_5'], r['oref'].best_chi2red, r['t_gsd']])
+                        r['t_p2_5'], r['t_p97_5'], r['oref'].best_chi2red, r['t_gsd'],
+                        r['oref'].bc_influence])
     with open(timescales_path, "w", newline="") as f:
         w = csv.writer(f)
         w.writerow([r['name'] for r in results])

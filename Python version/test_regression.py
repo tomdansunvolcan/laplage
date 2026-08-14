@@ -45,7 +45,7 @@ def check(name, got, want, rtol):
 
 ref = json.loads((HERE / "reference_values.json").read_text())
 R = ref["R"]
-datasets = {1: ref["dataset1"], 2: ref["dataset2"]}
+datasets = {1: ref["dataset1"], 2: ref["dataset2"], 3: ref["dataset3"]}
 
 for case in ref["cases"]:
     nm = case["name"]
@@ -70,7 +70,8 @@ for case in ref["cases"]:
 
     o = diffusion_core(An, x, Mg, P, case["T"], R, case["duration_s"],
                        both_rim=bool(case["bothRim"]), upwind=bool(case["upwind"]),
-                       sigma_c=sigma_c, sigma_x=case["sigma_x"])
+                       sigma_c=sigma_c, sigma_x=case["sigma_x"],
+                       core_bc=case.get("coreBC", "noflux"))
 
     if len(o.misfit) != case["n_timesteps"]:
         failures.append(f"{nm}: n_timesteps {len(o.misfit)} vs {case['n_timesteps']}")
@@ -80,6 +81,8 @@ for case in ref["cases"]:
     check(f"{nm}: best_time_days", o.best_time_days, case["best_time_days"], REL_TOL_DIFF)
     check(f"{nm}: best_rmsd", o.best_rmsd, case["best_rmsd"], REL_TOL_DIFF)
     check(f"{nm}: best_chi2red", o.best_chi2red, case.get("best_chi2red"), REL_TOL_DIFF)
+    # interior-boundary influence diagnostic (NaN for rim-to-rim)
+    check(f"{nm}: bc_influence", o.bc_influence, case.get("bc_influence"), REL_TOL_DIFF)
     if "c_best" in case:
         check(f"{nm}: c_best", o.c_best, case["c_best"], REL_TOL_DIFF)
     else:

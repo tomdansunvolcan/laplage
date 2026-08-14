@@ -172,15 +172,25 @@ class DiffusionResult:
     best_chi2red: float
     weighted: bool
     DMg: np.ndarray = field(repr=False, default=None)
+    core_bc: str = "noflux"
+    bc_influence: float = math.nan   # interior-node drift at the best fit,
+                                     # as a fraction of the initial profile range
 
 
 def diffusion_core(An, x, Mg_target, P: PartitioningResult, T_new, R=R_GAS,
                    duration_s=10 * 365 * 24 * 3600.0, both_rim=False,
-                   upwind=False, sigma_c=None, sigma_x=0.0) -> DiffusionResult:
+                   upwind=False, sigma_c=None, sigma_x=0.0,
+                   core_bc="noflux") -> DiffusionResult:
     """One Mg diffusion run in apparent-melt space; returns the best fit vs Mg_target.
 
     both_rim : False = no-flux core (partial profile, default);
                True  = both ends Dirichlet at the same rim value (rim-to-rim).
+    core_bc  : interior boundary for a partial profile, ignored when both_rim.
+               'noflux' (default) = Neumann; the crystal beyond the traverse is
+               in local partitioning equilibrium with the last measured node.
+               'fixed' = Dirichlet pinned at the inferred INITIAL core apparent
+               melt. The two bracket the plausible range (no exchange vs
+               unlimited exchange with the unmeasured part of the crystal).
     upwind   : False = centered advection (2nd-order, default);
                True  = 1st-order sign-based upwind (robust on very sharp An steps).
     sigma_c  : analytical Mg uncertainty (wt%). If given (>0) the misfit is the
@@ -193,6 +203,9 @@ def diffusion_core(An, x, Mg_target, P: PartitioningResult, T_new, R=R_GAS,
     nodes = An.size
     XAn = 0.01 * An
     use_weighted = sigma_c is not None and sigma_c > 0
+    core_bc = str(core_bc).lower()
+    if core_bc not in ("noflux", "fixed"):
+        raise ValueError("core_bc must be 'noflux' or 'fixed'")
 
     # Mg diffusivity, Van Orman et al. 2014, um^2/s
     DMg = np.exp(-6.06 - 7.96 * XAn - 287000.0 / (R * T_new)) * 1e12
@@ -224,9 +237,12 @@ def diffusion_core(An, x, Mg_target, P: PartitioningResult, T_new, R=R_GAS,
     # work in apparent-melt space: u = C/exp(q)
     u = np.asarray(P.C_Mg_plg_old, float) / expq   # initial condition
     u_rim = P.C_Mg_plg_new[0] / expq[0]            # fixed rim apparent melt
+    u_init_core = float(u[-1])                     # pinned value when core_bc='fixed'
+    u_init_range = float(np.max(u) - np.min(u))    # scale for bc_influence
 
     misfit = np.zeros(timesteps)
     time_days = np.zeros(timesteps)
+    u_core_hist = np.zeros(timesteps)              # interior node (diagnostic)
     best_score = math.inf
     best_rmsd_val = math.inf
     c_best = u * expq
@@ -252,10 +268,15 @@ def diffusion_core(An, x, Mg_target, P: PartitioningResult, T_new, R=R_GAS,
         if both_rim:
             # complete (rim-to-rim): far end pinned to the same rim value
             u[-1] = u_rim
+        elif core_bc == "fixed":
+            # core: Dirichlet pinned at the inferred initial core composition --
+            # the unmeasured crystal acts as an unlimited reservoir
+            u[-1] = u_init_core
         else:
             # core: no-flux (du/dx = 0), ghost node u[n] = u[n-2]
             un_dif2 = (u_old[-2] - 2 * u_old[-1] + u_old[-2]) / dx**2
             u[-1] = u_old[-1] + dt * (DMg[-1] * un_dif2)
+        u_core_hist[j] = u[-1]
 
         # back-transform to real Mg-in-plag and score against the target
         c = u * expq
@@ -275,12 +296,22 @@ def diffusion_core(An, x, Mg_target, P: PartitioningResult, T_new, R=R_GAS,
             c_best = c.copy()
             min_idx = j
 
+    # Interior-boundary influence: drift of the last node from its initial value
+    # by the best-fit time, as a fraction of the initial profile range. Small
+    # values mean the diffusion front never reached the truncation, so the
+    # retrieved timescale does not depend on the interior condition imposed.
+    if both_rim or u_init_range <= 0:
+        bc_influence = math.nan
+    else:
+        bc_influence = abs(u_core_hist[min_idx] - u_init_core) / u_init_range
+
     return DiffusionResult(c_best=c_best, c_final=u * expq, misfit=misfit,
                            time_days=time_days, best_time_days=time_days[min_idx],
                            min_idx=min_idx, best_score=misfit[min_idx],
                            best_rmsd=best_rmsd_val,
                            best_chi2red=best_score if use_weighted else math.nan,
-                           weighted=use_weighted, DMg=DMg)
+                           weighted=use_weighted, DMg=DMg,
+                           core_bc=core_bc, bc_influence=bc_influence)
 
 
 # --------------------------------------------------------------------------
@@ -301,7 +332,8 @@ class ForwardResult:
 def diffusion_forward(An, x, P: PartitioningResult, T_new, R=R_GAS,
                       times_s=(1 * 365 * 24 * 3600.0, 10 * 365 * 24 * 3600.0,
                                 100 * 365 * 24 * 3600.0),
-                      both_rim=False, upwind=False) -> ForwardResult:
+                      both_rim=False, upwind=False,
+                      core_bc="noflux") -> ForwardResult:
     """Forward Mg diffusion: profile snapshots at requested times, no fitting.
 
     Same apparent-melt numerics as diffusion_core (centered/upwind advection,
@@ -311,12 +343,15 @@ def diffusion_forward(An, x, P: PartitioningResult, T_new, R=R_GAS,
     actual times can differ from requested by up to dt).
 
     times_s : sequence of snapshot times in seconds, any order.
-    both_rim, upwind : same meaning as diffusion_core.
+    both_rim, upwind, core_bc : same meaning as diffusion_core.
     """
     An = np.asarray(An, float).ravel()
     x = np.asarray(x, float).ravel()
     nodes = An.size
     XAn = 0.01 * An
+    core_bc = str(core_bc).lower()
+    if core_bc not in ("noflux", "fixed"):
+        raise ValueError("core_bc must be 'noflux' or 'fixed'")
     times_s = np.asarray(times_s, float).ravel()
 
     # Mg diffusivity, Van Orman et al. 2014, um^2/s
@@ -351,6 +386,7 @@ def diffusion_forward(An, x, P: PartitioningResult, T_new, R=R_GAS,
 
     u = np.asarray(P.C_Mg_plg_old, float) / expq   # initial condition
     u_rim = P.C_Mg_plg_new[0] / expq[0]
+    u_init_core = float(u[-1])                     # pinned when core_bc='fixed'
 
     nt = times_s.size
     c_snap = np.zeros((nt, nodes))
@@ -381,6 +417,9 @@ def diffusion_forward(An, x, P: PartitioningResult, T_new, R=R_GAS,
         if both_rim:
             # complete (rim-to-rim): far end also pinned
             u[-1] = u_rim
+        elif core_bc == "fixed":
+            # core: Dirichlet pinned at the inferred initial core composition
+            u[-1] = u_init_core
         else:
             # core: no-flux, ghost node u[n] = u[n-2]
             un_dif2 = (u_old[-2] - 2 * u_old[-1] + u_old[-2]) / dx**2

@@ -1,4 +1,4 @@
-function out = diffusion_core(An, x, Mg_target, P, T_new, R, duration_s, bothRim, upwind, sigma_c, sigma_x)
+function out = diffusion_core(An, x, Mg_target, P, T_new, R, duration_s, bothRim, upwind, sigma_c, sigma_x, coreBC)
 %DIFFUSION_CORE  One Mg-in-plagioclase diffusion run, apparent-melt formulation.
 %
 %   Solves the An-coupled Mg diffusion (Costa et al. 2003) after a change of
@@ -30,8 +30,17 @@ function out = diffusion_core(An, x, Mg_target, P, T_new, R, duration_s, bothRim
 %        best fit minimises it. If sigma_c is omitted/<=0 the misfit is the plain
 %        equal-weight RMSD (the original metric). sigma_x=0 reduces chi2red to a
 %        scaled RMSD, so the best-fit time matches the unweighted case.
+%        coreBC (optional char, default 'noflux'): interior boundary for a
+%        partial profile (ignored when bothRim is true). 'noflux' = Neumann;
+%        the crystal beyond the traverse is in local partitioning equilibrium
+%        with the last measured node. 'fixed' = Dirichlet pinned at the inferred
+%        INITIAL core apparent melt. The two bracket the plausible range: no
+%        exchange vs unlimited exchange with the unmeasured part of the crystal.
 %   Out: struct with c_best, c_final, misfit, time_days, best_time_days, min_idx,
-%        best_score, best_rmsd, best_chi2red, weighted.
+%        best_score, best_rmsd, best_chi2red, weighted, and bc_influence -- the
+%        drift of the interior node at the best fit as a fraction of the initial
+%        profile range. Below ~0.01-0.02 the diffusion front never reached the
+%        boundary and the timescale is insensitive to the choice of coreBC.
 
 if nargin < 8 || isempty(bothRim), bothRim = false; end
 % advection differencing: upwind=false -> centered (2nd-order, default);
@@ -40,6 +49,13 @@ if nargin < 8 || isempty(bothRim), bothRim = false; end
 if nargin < 9  || isempty(upwind),  upwind  = false; end
 if nargin < 10 || isempty(sigma_c), sigma_c = []; end
 if nargin < 11 || isempty(sigma_x), sigma_x = 0;  end
+% interior boundary for partial profiles: 'noflux' (Neumann, default) or
+% 'fixed' (Dirichlet at the inferred initial core). Ignored if bothRim is true.
+if nargin < 12 || isempty(coreBC), coreBC = 'noflux'; end
+coreBC = lower(char(coreBC));
+if ~any(strcmp(coreBC, {'noflux','fixed'}))
+    error('diffusion_core:badCoreBC', 'coreBC must be ''noflux'' or ''fixed''.');
+end
 useWeighted = ~isempty(sigma_c) && sigma_c > 0;     % effective-variance reduced chi-square
 
 nodes = numel(An);
@@ -70,11 +86,15 @@ dt      = min(dt_diff, dt_adv);
 timesteps = ceil(duration_s/dt);
 
 % work in apparent-melt space: u = C/exp(q)
-u_new = P.C_Mg_plg_old./expq;          % initial condition (= C_Mg_liq_initial)
-u_rim = P.C_Mg_plg_new(1)./expq(1);    % fixed rim apparent melt (= C_Mg_liq_eq_rim)
+u_init = P.C_Mg_plg_old./expq;         % initial condition (= C_Mg_liq_initial)
+u_new  = u_init;
+u_rim  = P.C_Mg_plg_new(1)./expq(1);   % fixed rim apparent melt (= C_Mg_liq_eq_rim)
+u_init_core = u_init(nodes);           % pinned value when coreBC = 'fixed'
+u_init_range = max(u_init) - min(u_init);   % scale for the bc_influence diagnostic
 
 misfit       = zeros(timesteps,1);
 time_days    = zeros(timesteps,1);
+u_core_hist  = zeros(timesteps,1);     % interior node through time (diagnostic)
 best_score   = inf;
 best_rmsd_val= inf;
 c_best       = u_new.*expq;
@@ -108,6 +128,11 @@ for j = 1:timesteps
         % complete (rim-to-rim) profile: the last node is also a melt rim,
         % pinned to the same value as node 1 (Dirichlet at both ends)
         u_new(nodes) = u_rim;
+    elseif strcmp(coreBC,'fixed')
+        % core: Dirichlet pinned at the inferred initial core composition --
+        % the unmeasured crystal acts as an unlimited reservoir. Together with
+        % 'noflux' (no exchange) this brackets the plausible interior behaviour.
+        u_new(nodes) = u_init_core;
     else
         % core: no-flux (Neumann). J ~ exp(q)*du/dx, so no-flux <=> du/dx = 0;
         % second derivative uses the ghost node u(n+1)=u(n-1)
@@ -115,6 +140,7 @@ for j = 1:timesteps
         un_dif2x  = (u_old(nodes-1) - 2.*u_old(nodes) + u_old(nodes-1))./(dx.^2);
         u_new(nodes) = u_old(nodes) + dt.*( DMg(nodes).*un_dif2x + V(nodes).*un_difx );
     end
+    u_core_hist(j) = u_new(nodes);
 
     % back-transform to real Mg-in-plag and score against the EPMA target
     c_new = u_new.*expq;
@@ -145,4 +171,14 @@ out.best_rmsd      = best_rmsd_val;            % unweighted RMSD at the best fit
 out.weighted       = useWeighted;
 if useWeighted, out.best_chi2red = best_score; else, out.best_chi2red = NaN; end
 out.DMg            = DMg;
+out.coreBC         = coreBC;
+% Interior-boundary influence: how far the last node drifted from its initial
+% value by the best-fit time, as a fraction of the initial profile range. Small
+% values mean the diffusion front never reached the truncation, so the retrieved
+% timescale does not depend on the interior condition imposed there.
+if bothRim || u_init_range <= 0
+    out.bc_influence = NaN;                % undefined for rim-to-rim / flat profiles
+else
+    out.bc_influence = abs(u_core_hist(min_idx) - u_init_core)./u_init_range;
+end
 end

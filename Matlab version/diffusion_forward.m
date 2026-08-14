@@ -1,4 +1,4 @@
-function out = diffusion_forward(An, x, P, T_new, R, times_s, bothRim, upwind)
+function out = diffusion_forward(An, x, P, T_new, R, times_s, bothRim, upwind, coreBC)
 %DIFFUSION_FORWARD  Forward Mg diffusion: profile snapshots at requested times.
 %
 %   Same apparent-melt numerics as diffusion_core (centered/upwind advection,
@@ -9,7 +9,10 @@ function out = diffusion_forward(An, x, P, T_new, R, times_s, bothRim, upwind)
 %
 %   In : An smoothed (mol%), x (um), P from compute_partitioning, T_new (K), R,
 %        times_s (vector of snapshot times in seconds, any order),
-%        bothRim (optional, default false), upwind (optional, default false).
+%        bothRim (optional, default false), upwind (optional, default false),
+%        coreBC (optional char, default 'noflux'): interior boundary for a
+%        partial profile, 'noflux' (Neumann) or 'fixed' (Dirichlet at the
+%        inferred initial core). Ignored when bothRim is true. See diffusion_core.
 %   Out: struct with
 %        c_snap        [numel(times) x nodes] Mg profiles at the snapshots
 %        u_snap        same in apparent-melt space u = C*exp(-q)
@@ -18,6 +21,11 @@ function out = diffusion_forward(An, x, P, T_new, R, times_s, bothRim, upwind)
 
 if nargin < 7 || isempty(bothRim), bothRim = false; end
 if nargin < 8 || isempty(upwind),  upwind  = false; end
+if nargin < 9 || isempty(coreBC), coreBC = 'noflux'; end
+coreBC = lower(char(coreBC));
+if ~any(strcmp(coreBC, {'noflux','fixed'}))
+    error('diffusion_forward:badCoreBC', 'coreBC must be ''noflux'' or ''fixed''.');
+end
 
 nodes = numel(An);
 XAn   = 0.01.*An;
@@ -51,6 +59,7 @@ timesteps  = max(snap_steps);
 
 u_new = P.C_Mg_plg_old./expq;
 u_rim = P.C_Mg_plg_new(1)./expq(1);
+u_init_core = u_new(nodes);            % pinned value when coreBC = 'fixed'
 
 nt = numel(times_s);
 c_snap = zeros(nt, nodes);  u_snap = zeros(nt, nodes);  t_snap = zeros(1, nt);
@@ -78,6 +87,8 @@ for j = 1:timesteps
     u_new(1) = u_rim;                          % rim: Dirichlet melt reservoir
     if bothRim
         u_new(nodes) = u_rim;                  % rim-to-rim: far end also pinned
+    elseif strcmp(coreBC,'fixed')              % core: Dirichlet at initial core
+        u_new(nodes) = u_init_core;
     else                                       % core: no-flux (ghost node)
         un_dif2x = (u_old(nodes-1) - 2.*u_old(nodes) + u_old(nodes-1))./(dx.^2);
         u_new(nodes) = u_old(nodes) + dt.*( DMg(nodes).*un_dif2x );

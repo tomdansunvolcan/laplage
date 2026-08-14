@@ -86,8 +86,13 @@ H.useCustomInit = uicheckbox(cg,'Text','Use loaded profile as initial condition'
     'Enable',false,'ValueChangedFcn',@onParam);
 H.useCustomInit.Layout.Row = 16;  H.useCustomInit.Layout.Column = [1 2];
 
-H.complete = uicheckbox(cg,'Text','Complete profile (rim-to-rim)','Value',false,'ValueChangedFcn',@onParam);
-H.complete.Layout.Row = 17;  H.complete.Layout.Column = [1 2];
+% Boundary conditions (see diffusion_core): the rim is always a Dirichlet melt
+% reservoir; this selects the far end of the traverse. no-flux and fixed-core
+% bracket the plausible interior behaviour for a partial profile.
+addLabel(cg,17,1,'Boundary conditions');
+H.bc = uidropdown(cg,'Items',{'Core: no-flux (partial)','Core: fixed at initial (partial)','Rim-to-rim (complete)'}, ...
+    'ItemsData',{'noflux','fixed','rimrim'},'Value','noflux','ValueChangedFcn',@onParam);
+H.bc.Layout.Row = 17;  H.bc.Layout.Column = 2;
 H.upwind = uicheckbox(cg,'Text','Upwind advection (vs centered)','Value',false);
 H.upwind.Layout.Row = 18;  H.upwind.Layout.Column = [1 2];
 H.smooth = addNum(cg,19,'An smooth window',1,@onSmooth);
@@ -303,7 +308,7 @@ setRunEnabled(false);
             C_liq_init = C_plg_old ./ expq;    % apparent melt of the loaded profile
             rp = round(H.rim.Value);           % kept only for the slider; no step is built
         else
-            if H.complete.Value
+            if bcComplete()
                 rp = max(1, min(round(H.rim.Value), floor((n-1)/2)));
                 C_liq_init = Mg_int.*ones(n,1);
                 C_liq_init(1:rp)       = Mg_rim;
@@ -353,7 +358,7 @@ setRunEnabled(false);
             % rim-step markers only make sense for the reconstructed step;
             % a loaded custom profile has no such step
             xline(H.axP3,D.x(P.rim_pos),'--','Color',col.red,'LineWidth',1.2,'Label','rim step');
-            if H.complete.Value
+            if bcComplete()
                 xline(H.axP3,D.x(numel(D.x)-P.rim_pos+1),'--','Color',col.red,'LineWidth',1.2,'Label','rim step');
             end
         end
@@ -422,7 +427,7 @@ setRunEnabled(false);
         H.status.Text = 'Running forward model...';  drawnow;
         P = drawPartition();
         fwd = diffusion_forward(D.An,D.x,P,T,R,times_yr.*365*24*3600, ...
-                                H.complete.Value,H.upwind.Value);
+                                bcComplete(),H.upwind.Value,bcCore());
         drawForward(P,fwd);
         tstr = strjoin(arrayfun(@(t) sprintf('%.3g yr',t/365),fwd.t_snap_days,'Uni',0),', ');
         H.result.Text = sprintf('Snapshots at %s  (dt = %.3g days)', tstr, fwd.dt/86400);
@@ -583,6 +588,15 @@ setRunEnabled(false);
         H.runBtn.Enable = s;  H.exportBtn.Enable = s;  H.saveBtn.Enable = s;
         H.model.Enable = s;  H.rim.Enable = s;  H.rimEdit.Enable = s;  H.loadInitBtn.Enable = s;
         H.prevNav.Enable = s;  H.nextNav.Enable = s;
+    end
+
+    % --- boundary-condition dropdown accessors -----------------------------
+    % H.bc encodes the two arguments the solver expects: bothRim and coreBC.
+    function tf=bcComplete()
+        tf = strcmp(H.bc.Value,'rimrim');
+    end
+    function s=bcCore()
+        if strcmp(H.bc.Value,'fixed'), s='fixed'; else, s='noflux'; end
     end
 end
 

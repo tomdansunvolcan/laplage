@@ -101,8 +101,17 @@ H.useCustomInit = uicheckbox(cg,'Text','Use these as the initial condition (step
     'Value',false,'Enable','off','ValueChangedFcn',@onParam);
 H.useCustomInit.Layout.Row = 19;  H.useCustomInit.Layout.Column = [1 2];
 
-H.complete = uicheckbox(cg,'Text','Complete profile (rim-to-rim)','Value',false,'ValueChangedFcn',@onParam);
-H.complete.Layout.Row = 20;  H.complete.Layout.Column = [1 2];
+% Boundary conditions. The rim (node 1) is always a Dirichlet melt reservoir;
+% this control selects what happens at the far end of the traverse:
+%   noflux -> Neumann interior (partial profile, default)
+%   fixed  -> Dirichlet interior pinned at the inferred initial core
+%   rimrim -> complete profile, far end is a second rim
+% noflux and fixed bracket the plausible interior behaviour; compare them when
+% the bc_influence diagnostic is large (see diffusion_core).
+addLabel(cg,20,1,'Boundary conditions');
+H.bc = uidropdown(cg,'Items',{'Core: no-flux (partial)','Core: fixed at initial (partial)','Rim-to-rim (complete)'}, ...
+    'ItemsData',{'noflux','fixed','rimrim'},'Value','noflux','ValueChangedFcn',@onParam);
+H.bc.Layout.Row = 20;  H.bc.Layout.Column = 2;
 H.upwind = uicheckbox(cg,'Text','Upwind advection (vs centered)','Value',false);
 H.upwind.Layout.Row = 21;  H.upwind.Layout.Column = [1 2];
 H.smooth  = addNum(cg,22,'An smooth window',1,@onParam);   % Gaussian window; 1 = none (default)
@@ -246,6 +255,9 @@ setRunEnabled(false);
             uialert(fig,sprintf('CSV is missing expected column(s): %s',strjoin(miss,', ')),'Load error');
             return;
         end
+        % core_BC is optional so that summary CSVs written before the interior
+        % boundary option existed still load; missing means the old behaviour.
+        hasCoreBC = ismember('core_BC',Tp.Properties.VariableNames);
         fileNames = lower(strtrim(string(Tp.name)));
         curNames  = lower(strtrim(string({D.profiles.name})));
         nMatched = 0;  unmatched = {};
@@ -266,6 +278,7 @@ setRunEnabled(false);
             p.dMgInit  = Tp.dMg_init_wt(r);
             p.smooth   = Tp.An_smooth(r);
             p.complete = toLogical(Tp.complete_BC(r));
+            if hasCoreBC, p.coreBC = normCoreBC(Tp.core_BC(r)); else, p.coreBC = 'noflux'; end
             p.upwind   = toLogical(Tp.upwind(r));
             p.sigMg    = Tp.sigma_Mg_wt(r);
             p.sigx     = Tp.sigma_x_um(r);
@@ -299,7 +312,7 @@ setRunEnabled(false);
         Pref = drawPartition();
         if D.results(idx).has
             pr=D.profiles(idx);  An=curAn();  Tmu=H.Tmean.Value+273.15;  dur=H.dur.Value*365*24*3600;
-            oref=diffusion_core(An,pr.x,pr.Mg,Pref,Tmu,R,dur,H.complete.Value,H.upwind.Value,H.sigMg.Value,H.sigx.Value);
+            oref=diffusion_core(An,pr.x,pr.Mg,Pref,Tmu,R,dur,bcComplete(),H.upwind.Value,H.sigMg.Value,H.sigx.Value,bcCore());
             drawDiffusion(Pref,oref,D.results(idx).cbest,D.results(idx).t_all);
             H.result.Text=resultText(D.results(idx).summary);
         else
@@ -322,14 +335,14 @@ setRunEnabled(false);
     function p = defaultParams()
         p=struct('model',1,'Acustom',-34100,'Bcustom',-17400,'SiO2',65, ...
                  'Tmean',970,'Tsig',50,'rim',3,'dMgRim',0,'dMgInit',0, ...
-                 'smooth',1,'complete',false,'upwind',false,'sigMg',0.0020,'sigx',0,'dur',10,'N',1000);
+                 'smooth',1,'complete',false,'coreBC','noflux','upwind',false,'sigMg',0.0020,'sigx',0,'dur',10,'N',1000);
     end
     function saveControls(idx)
         p=D.params(idx);
         p.model=H.model.Value; p.Acustom=H.Acustom.Value; p.Bcustom=H.Bcustom.Value;
         p.SiO2=H.SiO2.Value; p.Tmean=H.Tmean.Value; p.Tsig=H.Tsig.Value;
         p.rim=round(H.rim.Value); p.dMgRim=H.dMgRim.Value; p.dMgInit=H.dMgInit.Value;
-        p.smooth=H.smooth.Value; p.complete=H.complete.Value; p.upwind=H.upwind.Value;
+        p.smooth=H.smooth.Value; p.complete=bcComplete(); p.coreBC=bcCore(); p.upwind=H.upwind.Value;
         p.sigMg=H.sigMg.Value; p.sigx=H.sigx.Value; p.dur=H.dur.Value; p.N=H.N.Value;
         D.params(idx)=p;
     end
@@ -338,7 +351,8 @@ setRunEnabled(false);
         H.model.Value=p.model; H.Acustom.Value=p.Acustom; H.Bcustom.Value=p.Bcustom;
         H.SiO2.Value=p.SiO2; H.Tmean.Value=p.Tmean; H.Tsig.Value=p.Tsig;
         H.dMgRim.Value=p.dMgRim; H.dMgInit.Value=p.dMgInit;
-        H.smooth.Value=p.smooth; H.complete.Value=p.complete; H.upwind.Value=p.upwind;
+        H.smooth.Value=p.smooth; H.upwind.Value=p.upwind;
+        if p.complete, H.bc.Value='rimrim'; else, H.bc.Value=p.coreBC; end
         H.sigMg.Value=p.sigMg; H.sigx.Value=p.sigx; H.dur.Value=p.dur; H.N.Value=p.N;
         nodes=numel(D.profiles(idx).x);
         maxNode=max(2,nodes-1);
@@ -396,7 +410,7 @@ setRunEnabled(false);
         plot(H.axP3,pr.x,P.C_Mg_liq_initial,'-','LineWidth',1.6,'Color',col.dark);
         plot(H.axP3,pr.x,P.C_Mg_liq_eq,'-','LineWidth',1.4,'Color',col.lightsea);
         xline(H.axP3,pr.x(P.rim_pos),'--','Color',col.red,'LineWidth',1.2,'Label','rim step');
-        if H.complete.Value      % second rim at the far end (rim-to-rim)
+        if bcComplete()          % second rim at the far end (rim-to-rim)
             xline(H.axP3,pr.x(numel(pr.x)-P.rim_pos+1),'--','Color',col.red,'LineWidth',1.2,'Label','rim step');
         end
         hold(H.axP3,'off');
@@ -535,7 +549,7 @@ setRunEnabled(false);
         saveControls(D.cur);
         pr=D.profiles(D.cur);  An=curAn();  T=H.Tmean.Value+273.15;  dur=H.dur.Value*365*24*3600;
         P=drawPartition();
-        o=diffusion_core(An,pr.x,pr.Mg,P,T,R,dur,H.complete.Value,H.upwind.Value,H.sigMg.Value,H.sigx.Value);
+        o=diffusion_core(An,pr.x,pr.Mg,P,T,R,dur,bcComplete(),H.upwind.Value,H.sigMg.Value,H.sigx.Value,bcCore());
         drawDiffusion(P,o,[],[]);
         H.result.Text=sprintf('Preview: %.0f d (%.2f yr) | %s', ...
             o.best_time_days,o.best_time_days/365,fitText(o));
@@ -605,7 +619,7 @@ setRunEnabled(false);
                     'complete',pp.complete);
         An=smoothAn(pr.An_raw,pp.smooth);
         Pref=computeP(An,pr.x,pr.Mg,Tmu,pm,SiO2,rim,opts,pr.customMg,H.useCustomInit.Value);
-        oref=diffusion_core(An,pr.x,pr.Mg,Pref,Tmu,R,dur,pp.complete,pp.upwind,pp.sigMg,pp.sigx);
+        oref=diffusion_core(An,pr.x,pr.Mg,Pref,Tmu,R,dur,pp.complete,pp.upwind,pp.sigMg,pp.sigx,pp.coreBC);
     end
 
     % core per-profile Monte Carlo; stores results in D.results(idx)
@@ -624,7 +638,7 @@ setRunEnabled(false);
             if ~isempty(dlg) && dlg.CancelRequested, t_all=t_all(1:max(k-1,1)); cbest=cbest(1:max(k-1,1),:); break; end
             Mg=pr.Mg+randn(nodes,1).*sigMg;
             P=computeP(An,pr.x,Mg,Td(k),pm,SiO2,rim,opts,pr.customMg,useCustom);
-            o=diffusion_core(An,pr.x,Mg,P,Td(k),R,dur,pp.complete,pp.upwind,pp.sigMg,pp.sigx);
+            o=diffusion_core(An,pr.x,Mg,P,Td(k),R,dur,pp.complete,pp.upwind,pp.sigMg,pp.sigx,pp.coreBC);
             t_all(k)=o.best_time_days;  cbest(k,:)=o.c_best(:)';
             if ~isempty(dlg) && (mod(k,25)==0 || k==N)
                 dlg.Value=k/N;  dlg.Message=sprintf('Sample %d of %d',k,N);
@@ -643,13 +657,13 @@ setRunEnabled(false);
         % spread: the ~68% range is [t_median/t_gsd, t_median*t_gsd].
         tl=log(t_all);
         s=struct('profile',pr.num,'name',pr.name,'model',pm,'SiO2',SiO2, ...
-                 'Tmean',pp.Tmean,'Tsig',Tsig,'sigMg',sigMg,'sigx',pp.sigx,'rim',rim,'smooth',pp.smooth,'complete',pp.complete,'upwind',pp.upwind, ...
+                 'Tmean',pp.Tmean,'Tsig',Tsig,'sigMg',sigMg,'sigx',pp.sigx,'rim',rim,'smooth',pp.smooth,'complete',pp.complete,'coreBC',pp.coreBC,'upwind',pp.upwind, ...
                  'dMgRim',pp.dMgRim,'dMgInit',pp.dMgInit,'Acustom',pp.Acustom,'Bcustom',pp.Bcustom, ...
                  'N',numel(t_all),'dur',pp.dur, ...
                  't_median',median(t_all),'t_mean',mean(t_all),'t_std',std(t_all), ...
                  't_geomean',exp(mean(tl)),'t_gsd',exp(std(tl)), ...
                  't_p2_5',prctile(t_all,2.5),'t_p97_5',prctile(t_all,97.5), ...
-                 'chi2red',oref.best_chi2red,'rmsd',oref.best_rmsd);
+                 'chi2red',oref.best_chi2red,'rmsd',oref.best_rmsd,'bc_influence',oref.bc_influence);
         D.results(idx).has=true;  D.results(idx).name=pr.name;
         D.results(idx).t_all=t_all;  D.results(idx).cbest=cbest;  D.results(idx).summary=s;
         if doDraw
@@ -665,14 +679,14 @@ setRunEnabled(false);
         if isempty(idx), return; end
         % --- summary (one row per profile) ---
         hdr={'profile','name','part_model','SiO2_wt','T_mean_C','T_sigma_K', ...
-             'sigma_Mg_wt','sigma_x_um','rim_pos','An_smooth','complete_BC','upwind','dMg_rim_wt','dMg_init_wt','A_custom','B_custom', ...
-             'N','duration_yr','t_median_d','t_mean_d','t_std_d','t_geomean_d','t_p2.5_d','t_p97.5_d','chi2red','t_gsd'};
+             'sigma_Mg_wt','sigma_x_um','rim_pos','An_smooth','complete_BC','core_BC','upwind','dMg_rim_wt','dMg_init_wt','A_custom','B_custom', ...
+             'N','duration_yr','t_median_d','t_mean_d','t_std_d','t_geomean_d','t_p2.5_d','t_p97.5_d','chi2red','t_gsd','bc_influence'};
         S=cell(numel(idx),numel(hdr));
         for r=1:numel(idx)
             s=D.results(idx(r)).summary;
-            S(r,:)={s.profile,s.name,s.model,s.SiO2,s.Tmean,s.Tsig,s.sigMg,s.sigx,s.rim,s.smooth,s.complete,s.upwind, ...
+            S(r,:)={s.profile,s.name,s.model,s.SiO2,s.Tmean,s.Tsig,s.sigMg,s.sigx,s.rim,s.smooth,s.complete,s.coreBC,s.upwind, ...
                     s.dMgRim,s.dMgInit,s.Acustom,s.Bcustom,s.N,s.dur, ...
-                    s.t_median,s.t_mean,s.t_std,s.t_geomean,s.t_p2_5,s.t_p97_5,s.chi2red,s.t_gsd};
+                    s.t_median,s.t_mean,s.t_std,s.t_geomean,s.t_p2_5,s.t_p97_5,s.chi2red,s.t_gsd,s.bc_influence};
         end
         try
             writecell([hdr;S],D.summaryCSV);
@@ -769,7 +783,18 @@ setRunEnabled(false);
     function opts=getOpts()
         opts=struct('dMg_rim',H.dMgRim.Value,'dMg_init',H.dMgInit.Value, ...
                     'A_custom',H.Acustom.Value,'B_custom',H.Bcustom.Value, ...
-                    'complete',H.complete.Value);
+                    'complete',bcComplete());
+    end
+
+    % --- boundary-condition dropdown accessors -----------------------------
+    % The single H.bc control encodes the two arguments the solver expects:
+    % bothRim (logical) and coreBC (char). Kept separate so saved parameter
+    % sets and CSVs stay backwards compatible with the old complete_BC flag.
+    function tf=bcComplete()
+        tf = strcmp(H.bc.Value,'rimrim');
+    end
+    function s=bcCore()
+        if strcmp(H.bc.Value,'fixed'), s='fixed'; else, s='noflux'; end
     end
     function A=curAn()                                   % current profile An at the control smoothing
         A=smoothAn(D.profiles(D.cur).An_raw, H.smooth.Value);
@@ -784,6 +809,18 @@ setRunEnabled(false);
         % note in runProfile).
         txt=sprintf('MC (n=%d): median %.0f d (%.2f yr), ~68%% range %.0f-%.0f d (GSD=%.2f) | chi2_red=%.2f, RMSD %.4f', ...
                     s.N,s.t_median,s.t_median/365,s.t_median/s.t_gsd,s.t_median*s.t_gsd,s.t_gsd,s.chi2red,s.rmsd);
+        % Interior-boundary influence: how far the last node drifted by the
+        % best-fit time, as a fraction of the initial profile range. Above a
+        % couple of percent the timescale depends on the interior BC, so the
+        % run is worth repeating with the other core option and reporting both.
+        if isfield(s,'bc_influence') && ~isnan(s.bc_influence)
+            if s.bc_influence > 0.02
+                txt=sprintf('%s\nInterior BC influence %.1f%% -- front reached the profile end; compare core BC options.', ...
+                            txt,100*s.bc_influence);
+            else
+                txt=sprintf('%s | interior BC influence %.1f%%',txt,100*s.bc_influence);
+            end
+        end
     end
     function setRunEnabled(tf)
         s=matlab.lang.OnOffSwitchState(tf);
@@ -809,6 +846,14 @@ function A=smoothAn(Araw,w)
 % Gaussian smoothing of the An profile; window w<=1 returns the raw data.
     w=round(w);
     if w<=1, A=Araw(:); else, A=smoothdata(Araw(:),'gaussian',w); end
+end
+
+function s=normCoreBC(v)
+% Coerces a readtable cell value to a valid coreBC string. Anything not
+% recognised as 'fixed' falls back to the default no-flux interior.
+    if iscell(v), v = v{1}; end
+    s = char(lower(strtrim(string(v))));
+    if ~strcmp(s,'fixed'), s = 'noflux'; end
 end
 
 function tf=toLogical(v)

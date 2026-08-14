@@ -23,37 +23,46 @@ d2.An = load(fullfile(here,'reference_data','mutch_sharpstep','An.mat')).An(:);
 d2.x  = load(fullfile(here,'reference_data','mutch_sharpstep','x.mat')).x(:);
 d2.Mg = load(fullfile(here,'reference_data','mutch_sharpstep','Mg_epma.mat')).Mg_epma(:);
 
+% --- dataset 3: dataset 1 truncated near the rim (14 nodes) ---------------
+% Short enough that the diffusion front reaches the interior boundary within
+% the best-fit time, so the no-flux and fixed-core options give measurably
+% different timescales -- this is what pins the coreBC branch cross-language.
+d3.An = d1.An(1:14);  d3.x = d1.x(1:14);  d3.Mg = d1.Mg(1:14);
+
 yr = 365*24*3600;
 def = struct('dMg_rim',0,'dMg_init',0,'A_custom',-34100,'B_custom',-17400,'complete',false);
 
-% name, dataset, pm, SiO2, T(K), rim, opts, dur_s, bothRim, upwind, sigc, sigx
+% name, dataset, pm, SiO2, T(K), rim, opts, dur_s, bothRim, upwind, sigc, sigx, coreBC
 T1 = 970+273.15;
 cfgs = {
- 'model1_default',  1, 1, 65, T1, 3,  def,                                              10*yr, false, false, [],     0
- 'model2_mutch',    1, 2, 60, T1, 3,  def,                                              10*yr, false, false, [],     0
- 'model3_custom',   1, 3, 65, T1, 3,  setfield(setfield(def,'A_custom',-30000),'B_custom',-20000), 10*yr, false, false, [], 0
- 'model4_dohmen',   1, 4, 65, T1, 3,  def,                                              10*yr, false, false, [],     0
- 'model1_offsets',  1, 1, 65, T1, 3,  setfield(setfield(def,'dMg_rim',0.15),'dMg_init',-0.10),     10*yr, false, false, [], 0
- 'model1_complete', 1, 1, 65, T1, 3,  setfield(def,'complete',true),                    10*yr, true,  false, [],     0
- 'model1_upwind',   1, 1, 65, T1, 3,  def,                                              10*yr, false, true,  [],     0
- 'model1_weighted', 1, 1, 65, T1, 3,  def,                                              10*yr, false, false, 0.0020, 3
- 'mutch_sharpstep', 2, 2, 60, 1000+273.15, 150, setfield(setfield(def,'dMg_init',0.7),'complete',true), 2*yr, true, true, 0.0002, 5
+ 'model1_default',  1, 1, 65, T1, 3,  def,                                              10*yr, false, false, [],     0, 'noflux'
+ 'model2_mutch',    1, 2, 60, T1, 3,  def,                                              10*yr, false, false, [],     0, 'noflux'
+ 'model3_custom',   1, 3, 65, T1, 3,  setfield(setfield(def,'A_custom',-30000),'B_custom',-20000), 10*yr, false, false, [], 0, 'noflux'
+ 'model4_dohmen',   1, 4, 65, T1, 3,  def,                                              10*yr, false, false, [],     0, 'noflux'
+ 'model1_offsets',  1, 1, 65, T1, 3,  setfield(setfield(def,'dMg_rim',0.15),'dMg_init',-0.10),     10*yr, false, false, [], 0, 'noflux'
+ 'model1_complete', 1, 1, 65, T1, 3,  setfield(def,'complete',true),                    10*yr, true,  false, [],     0, 'noflux'
+ 'model1_upwind',   1, 1, 65, T1, 3,  def,                                              10*yr, false, true,  [],     0, 'noflux'
+ 'model1_weighted', 1, 1, 65, T1, 3,  def,                                              10*yr, false, false, 0.0020, 3, 'noflux'
+ 'mutch_sharpstep', 2, 2, 60, 1000+273.15, 150, setfield(setfield(def,'dMg_init',0.7),'complete',true), 2*yr, true, true, 0.0002, 5, 'noflux'
+ 'model1_fixedcore', 1, 1, 65, T1, 3,  def,                                             10*yr, false, false, [],     0, 'fixed'
+ 'trunc_noflux',    3, 1, 65, T1, 3,  def,                                              10*yr, false, false, [],     0, 'noflux'
+ 'trunc_fixed',     3, 1, 65, T1, 3,  def,                                              10*yr, false, false, [],     0, 'fixed'
 };
 
 out = struct();
 out.R = R;
-out.dataset1 = d1;  out.dataset2 = d2;
+out.dataset1 = d1;  out.dataset2 = d2;  out.dataset3 = d3;
 out.cases = {};
 
 for c = 1:size(cfgs,1)
-    [nm,ds,pm,SiO2,T,rim,opts,dur,bothRim,upwind,sigc,sigx] = cfgs{c,:};
-    if ds==1, D=d1; else, D=d2; end
+    [nm,ds,pm,SiO2,T,rim,opts,dur,bothRim,upwind,sigc,sigx,coreBC] = cfgs{c,:};
+    if ds==1, D=d1; elseif ds==2, D=d2; else, D=d3; end
     P = compute_partitioning(D.An,D.x,D.Mg,T,pm,SiO2,R,rim,opts);
-    o = diffusion_core(D.An,D.x,D.Mg,P,T,R,dur,bothRim,upwind,sigc,sigx);
+    o = diffusion_core(D.An,D.x,D.Mg,P,T,R,dur,bothRim,upwind,sigc,sigx,coreBC);
 
     r = struct();
     r.name=nm; r.dataset=ds; r.part_model=pm; r.SiO2=SiO2; r.T=T; r.rim_pos=rim;
-    r.opts=opts; r.duration_s=dur; r.bothRim=bothRim; r.upwind=upwind;
+    r.opts=opts; r.duration_s=dur; r.bothRim=bothRim; r.upwind=upwind; r.coreBC=coreBC;
     if isempty(sigc), r.sigma_c=-1; else, r.sigma_c=sigc; end   % -1 encodes "unset"
     r.sigma_x=sigx;
     % partitioning outputs
@@ -68,7 +77,8 @@ for c = 1:size(cfgs,1)
     r.best_chi2red   = o.best_chi2red;      % NaN when unweighted
     r.min_idx        = o.min_idx;           % 1-based
     r.n_timesteps    = numel(o.misfit);
-    if ds==1
+    r.bc_influence   = o.bc_influence;      % NaN for rim-to-rim
+    if ds~=2
         r.c_best = o.c_best;                % full profile (small)
     else
         r.c_best_sum = sum(o.c_best);  r.c_best_max = max(o.c_best);
