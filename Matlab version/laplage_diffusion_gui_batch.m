@@ -23,7 +23,8 @@ function laplage_diffusion_gui_batch
 
 R = 8.3144621;
 col = struct('dark','#001219','navy','#005F73','sea','#219EBC', ...
-             'lightsea','#94D2BD','sun','#FFB703','lightred','#ff7366','red','#AE2012');
+             'lightsea','#94D2BD','sun','#FFB703','lightred','#ff7366','red','#AE2012', ...
+             'grey','#B0B0B0');
 APP_NAME = laplage_appname();          % single source of truth; see laplage_appname.m
 
 D = struct('loaded',false,'profiles',[],'np',0,'cur',1,'params',[], ...
@@ -464,6 +465,10 @@ setRunEnabled(false);
 
     function drawDiffusion(P,o,cbest,t_all)
         pr=D.profiles(D.cur);
+        % duration actually integrated (last stored step), not the control value,
+        % so the label always matches the run that produced o. The integrator
+        % overshoots the requested duration by up to one time step.
+        tmaxYr = o.time_days(end)/365;
         % keep the best-fit profile available for "Save best-fit profile"
         Last.has=true;  Last.Mg=o.c_best;  Last.time_days=o.best_time_days;  Last.profIdx=D.cur;
 
@@ -480,13 +485,17 @@ setRunEnabled(false);
         end
         plot(H.axD1,pr.x,P.C_Mg_plg_old,'-','LineWidth',1.4,'Color',col.dark);
         plot(H.axD1,pr.x,P.C_Mg_plg_new,'-','LineWidth',1.4,'Color',col.lightsea);
+        % profile at the full duration entered by the user: shows how much
+        % further the model would run past the best fit (drawn behind it)
+        plot(H.axD1,pr.x,o.c_final,'-','LineWidth',1.4,'Color',col.grey);
         plot(H.axD1,pr.x,o.c_best,'-','LineWidth',1.8,'Color',col.lightred);
         errorbar(H.axD1,pr.x,pr.Mg,effSigma(pr.MgSig,H.sigMg.Value),'o', ...
             'MarkerFaceColor',col.sun,'MarkerEdgeColor',col.dark,'MarkerSize',5,'Color',col.dark);
         hold(H.axD1,'off');
         ylabel(H.axD1,'Mg_{pl} (wt%)');
         title(H.axD1,sprintf('Best-fit profile  (%.0f days)',o.best_time_days));
-        legend(H.axD1,{'initial','final (eq.)','best-fit','EPMA'},'Location','best','FontSize',7);
+        legend(H.axD1,{'initial','final (eq.)',sprintf('t_{max} = %.4g yr',tmaxYr),'best-fit','EPMA'}, ...
+               'Location','best','FontSize',7);
         padY(H.axD1);
         H.axD1.XTickLabel = {};                 % stacked: ticks on bottom panel only
 
@@ -500,11 +509,13 @@ setRunEnabled(false);
         end
         plot(H.axDu,pr.x,P.C_Mg_liq_initial,'-','LineWidth',1.4,'Color',col.dark);
         plot(H.axDu,pr.x,P.C_Mg_liq_eq,'-','LineWidth',1.4,'Color',col.lightsea);
+        plot(H.axDu,pr.x,o.c_final./expq,'-','LineWidth',1.4,'Color',col.grey);
         plot(H.axDu,pr.x,o.c_best./expq,'-','LineWidth',1.8,'Color',col.lightred);
         plot(H.axDu,pr.x,P.C_Mg_liq_obs,'o','MarkerFaceColor',col.sun,'MarkerEdgeColor',col.dark,'MarkerSize',5);
         hold(H.axDu,'off');
         xlabel(H.axDu,'x (um)'); ylabel(H.axDu,'Fictive melt Mg (wt.%)');
-        legend(H.axDu,{'initial','final (flat)','best-fit','EPMA app.'},'Location','best','FontSize',7);
+        legend(H.axDu,{'initial','final (flat)',sprintf('t_{max} = %.4g yr',tmaxYr),'best-fit','EPMA app.'}, ...
+               'Location','best','FontSize',7);
         padY(H.axDu);
 
         drawAnProfile(H.axDAn,true);            % stacked variant (no title/x labels)
