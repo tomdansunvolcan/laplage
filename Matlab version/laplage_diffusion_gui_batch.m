@@ -479,43 +479,54 @@ setRunEnabled(false);
         xlim(H.axD1,[xr(1)-xpad, xr(2)+xpad]);
 
         cla(H.axD1); hold(H.axD1,'on');
+        % Every legend entry below is bound to an explicit handle. Passing only
+        % labels makes MATLAB assign them in creation order, so the optional
+        % Monte-Carlo band silently shifted every label by one as soon as a MC
+        % run had populated cbest (initial -> the band, final -> the initial
+        % line, EPMA -> the best-fit line, and the data markers unlabelled).
+        hBand = gobjects(0);
         if ~isempty(cbest)                                  % 95% band (2.5-97.5 pct)
             lo=prctile(cbest,2.5,1)'; hi=prctile(cbest,97.5,1)';
-            patch(H.axD1,[pr.x;flip(pr.x)],[lo;flip(hi)],[1 0.45 0.4],'FaceAlpha',0.22,'EdgeColor','none');
+            hBand = patch(H.axD1,[pr.x;flip(pr.x)],[lo;flip(hi)],[1 0.45 0.4],'FaceAlpha',0.22,'EdgeColor','none');
         end
-        plot(H.axD1,pr.x,P.C_Mg_plg_old,'-','LineWidth',1.4,'Color',col.dark);
-        plot(H.axD1,pr.x,P.C_Mg_plg_new,'-','LineWidth',1.4,'Color',col.lightsea);
+        hInit = plot(H.axD1,pr.x,P.C_Mg_plg_old,'-','LineWidth',1.4,'Color',col.dark);
+        hEq   = plot(H.axD1,pr.x,P.C_Mg_plg_new,'-','LineWidth',1.4,'Color',col.lightsea);
         % profile at the full duration entered by the user: shows how much
         % further the model would run past the best fit (drawn behind it)
-        plot(H.axD1,pr.x,o.c_final,'-','LineWidth',1.4,'Color',col.grey);
-        plot(H.axD1,pr.x,o.c_best,'-','LineWidth',1.8,'Color',col.lightred);
-        errorbar(H.axD1,pr.x,pr.Mg,effSigma(pr.MgSig,H.sigMg.Value),'o', ...
+        hTmax = plot(H.axD1,pr.x,o.c_final,'-','LineWidth',1.4,'Color',col.grey);
+        hBest = plot(H.axD1,pr.x,o.c_best,'-','LineWidth',1.8,'Color',col.lightred);
+        hData = errorbar(H.axD1,pr.x,pr.Mg,effSigma(pr.MgSig,H.sigMg.Value),'o', ...
             'MarkerFaceColor',col.sun,'MarkerEdgeColor',col.dark,'MarkerSize',5,'Color',col.dark);
         hold(H.axD1,'off');
         ylabel(H.axD1,'Mg_{pl} (wt%)');
         title(H.axD1,sprintf('Best-fit profile  (%.0f days)',o.best_time_days));
-        legend(H.axD1,{'initial','final (eq.)',sprintf('t_{max} = %.4g yr',tmaxYr),'best-fit','EPMA'}, ...
-               'Location','best','FontSize',7);
+        lh = gobjects(1,5);  lh(1)=hInit; lh(2)=hEq; lh(3)=hTmax; lh(4)=hBest; lh(5)=hData;
+        lb = {'initial','final (eq.)',sprintf('t_{max} = %.4g yr',tmaxYr),'best-fit','EPMA'};
+        if ~isempty(hBand), lh(end+1)=hBand;  lb{end+1}='95% MC range';  end
+        legend(H.axD1,lh,lb,'Location','best','FontSize',7);
         padY(H.axD1);
         H.axD1.XTickLabel = {};                 % stacked: ticks on bottom panel only
 
         % fictive-melt (apparent-melt) space: mirrors axD1 for u = C*e^{-q}
         expq = P.C_Mg_plg_new ./ P.C_Mg_liq_eq_rim;     % = exp(q), no T needed
         cla(H.axDu); hold(H.axDu,'on');
+        hBandU = gobjects(0);                            % see the note on axD1
         if ~isempty(cbest)
             ub = cbest ./ expq.';                        % N x nodes
-            patch(H.axDu,[pr.x;flip(pr.x)],[prctile(ub,2.5,1)';flip(prctile(ub,97.5,1)')], ...
+            hBandU = patch(H.axDu,[pr.x;flip(pr.x)],[prctile(ub,2.5,1)';flip(prctile(ub,97.5,1)')], ...
                   [1 0.45 0.4],'FaceAlpha',0.22,'EdgeColor','none');
         end
-        plot(H.axDu,pr.x,P.C_Mg_liq_initial,'-','LineWidth',1.4,'Color',col.dark);
-        plot(H.axDu,pr.x,P.C_Mg_liq_eq,'-','LineWidth',1.4,'Color',col.lightsea);
-        plot(H.axDu,pr.x,o.c_final./expq,'-','LineWidth',1.4,'Color',col.grey);
-        plot(H.axDu,pr.x,o.c_best./expq,'-','LineWidth',1.8,'Color',col.lightred);
-        plot(H.axDu,pr.x,P.C_Mg_liq_obs,'o','MarkerFaceColor',col.sun,'MarkerEdgeColor',col.dark,'MarkerSize',5);
+        hInitU = plot(H.axDu,pr.x,P.C_Mg_liq_initial,'-','LineWidth',1.4,'Color',col.dark);
+        hEqU   = plot(H.axDu,pr.x,P.C_Mg_liq_eq,'-','LineWidth',1.4,'Color',col.lightsea);
+        hTmaxU = plot(H.axDu,pr.x,o.c_final./expq,'-','LineWidth',1.4,'Color',col.grey);
+        hBestU = plot(H.axDu,pr.x,o.c_best./expq,'-','LineWidth',1.8,'Color',col.lightred);
+        hDataU = plot(H.axDu,pr.x,P.C_Mg_liq_obs,'o','MarkerFaceColor',col.sun,'MarkerEdgeColor',col.dark,'MarkerSize',5);
         hold(H.axDu,'off');
         xlabel(H.axDu,'x (um)'); ylabel(H.axDu,'Fictive melt Mg (wt.%)');
-        legend(H.axDu,{'initial','final (flat)',sprintf('t_{max} = %.4g yr',tmaxYr),'best-fit','EPMA app.'}, ...
-               'Location','best','FontSize',7);
+        lhU = gobjects(1,5);  lhU(1)=hInitU; lhU(2)=hEqU; lhU(3)=hTmaxU; lhU(4)=hBestU; lhU(5)=hDataU;
+        lbU = {'initial','final (flat)',sprintf('t_{max} = %.4g yr',tmaxYr),'best-fit','EPMA app.'};
+        if ~isempty(hBandU), lhU(end+1)=hBandU;  lbU{end+1}='95% MC range';  end
+        legend(H.axDu,lhU,lbU,'Location','best','FontSize',7);
         padY(H.axDu);
 
         drawAnProfile(H.axDAn,true);            % stacked variant (no title/x labels)
