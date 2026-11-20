@@ -67,21 +67,25 @@ GUI's behavior, which also has no per-profile memory for the forward tool).
    Custom A/B only matter when Partition = Custom.
 2. **SiO2 melt** (default 60) / **T (C)** (default 1000) / **rim_pos** (slider, range
    adapts to the loaded profile).
-3. **Rim melt Mg** (default 1.0) / **Interior melt Mg** (default 2.0) — unlike the
+3. **D_Mg model** / **aSiO2** — the Mg diffusivity law (*Van Orman 2014*, the default;
+   *Faak 2013*; *Audétat 2026*) and the silica activity used by the latter two, identical
+   to the MATLAB forward GUI. The status line names the model and warns when it is used
+   outside its calibration.
+4. **Rim melt Mg** (default 1.0) / **Interior melt Mg** (default 2.0) — unlike the
    fitting tools, these are **absolute** melt Mg values you supply directly (there's no
    EPMA data here to derive them from): Rim melt Mg is the *final* state the model
    diffuses toward and stays fixed at the rim throughout; Interior melt Mg sets the
    *initial* interior plateau.
-4. **Init folder** + **Load initial Mg profile...** / **Use loaded profile as initial
+5. **Init folder** + **Load initial Mg profile...** / **Use loaded profile as initial
    condition** — load a previously-saved profile as the starting shape instead of
    reconstructing a rim/interior step; see §7 (multi-episode workflow).
-5. **Boundary conditions** — a dropdown with three options, identical to the MATLAB
+6. **Boundary conditions** — a dropdown with three options, identical to the MATLAB
    forward GUI. The rim (first node) is always a Dirichlet melt reservoir; this sets
    the *far* end of the traverse: *Core: no-flux (partial)* (the default Neumann
    boundary), *Core: fixed at initial (partial)* (Dirichlet, pinned at the inferred
    initial core), or *Rim-to-rim (complete)* (both ends pinned to the rim melt). The
    two partial options bracket the plausible interior behaviour.
-6. **Upwind advection (vs centered)** / **An smooth** — same meaning as every other
+7. **Upwind advection (vs centered)** / **An smooth** — same meaning as every other
    tool in this project.
 
 Changing any of these except the three times below redraws the Partitioning figure

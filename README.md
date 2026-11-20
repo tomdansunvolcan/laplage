@@ -17,7 +17,7 @@ Two workflows, in both languages:
 
 | Folder | Contents |
 |---|---|
-| [`Matlab version/`](Matlab%20version/) | The MATLAB GUIs (`laplage_diffusion_gui_batch.m`, `laplage_diffusion_gui_forward.m`) and their shared core functions (`compute_partitioning.m`, `diffusion_core.m`, `diffusion_forward.m`) |
+| [`Matlab version/`](Matlab%20version/) | The MATLAB GUIs (`laplage_diffusion_gui_batch.m`, `laplage_diffusion_gui_forward.m`) and their shared core functions (`compute_partitioning.m`, `diffusion_core.m`, `diffusion_forward.m`, `mg_diffusivity.m`) |
 | [`Python version/`](Python%20version/) | A verified Python (NumPy) port of the same core (`laplage_diffusion.py`), matching interactive notebooks (`laplage_diffusion_explorer.ipynb`, `laplage_diffusion_forward_explorer.ipynb`), a batch script, and the MATLAB-vs-Python regression test suite — see its own [README](Python%20version/README.md) for details |
 | [`Example datasets/`](Example%20datasets/) | Cleaned multi-profile spreadsheets for trying out both workflows |
 
@@ -28,6 +28,28 @@ melt depends on An and T through RTlnK(An, T). After a change of variable to the
 "apparent melt" u = C * exp(-q), q = RTlnK/(R*T), the An-coupled Mg diffusion equation
 becomes a plain advection-diffusion equation for u, with the An coupling surviving as
 a static drift velocity. See the accompanying manuscript for the full derivation.
+
+### Mg diffusivity
+
+The **D_Mg model** dropdown selects the Mg-in-plagioclase diffusivity law
+(`mg_diffusivity.m`, or `mg_diffusivity` in the Python port):
+
+| Option | Expression (m²/s) | Experimental calibration |
+| --- | --- | --- |
+| Van Orman 2014 (default) | ln D = −6.06 − 7.96 X<sub>An</sub> − 287 kJ mol⁻¹ / RT | An23–93, 800–1150 °C, a<sub>SiO2</sub> ≈ 1 |
+| Faak 2013 | D = 2.2×10⁻³ exp(−355.1 kJ mol⁻¹ / RT) a<sub>SiO2</sub><sup>2.6</sup> | An51–68, 1100–1200 °C, a<sub>SiO2</sub> ≈ 0.62–1; no An dependence |
+| Audétat 2026 | log D = −2.99 X<sub>An</sub> − 4.03 − 262.9 kJ mol⁻¹ / (2.303 RT) − 1.87 (1 − a<sub>SiO2</sub>) | joint fit to both data sets |
+
+a<sub>SiO2</sub> is the silica activity relative to quartz, entered next to the
+dropdown; Van Orman 2014 ignores it. Mg diffuses more slowly at low silica activity,
+so for basaltic systems (a<sub>SiO2</sub> well below 1) the Faak and Audétat laws give
+longer timescales than Van Orman. Every result names the model used and warns when T,
+the profile's An range or a<sub>SiO2</sub> is outside that model's experimental
+calibration.
+
+References: Van Orman, Cherniak & Kita (2014) *EPSL* 385, 79–88; Faak, Chakraborty &
+Coogan (2013) *GCA* 123, 195–217; Audétat, Grocolas & Mutch (2026) *J. Petrology*,
+doi:10.1093/petrology/egag078.
 
 ### Boundary conditions
 

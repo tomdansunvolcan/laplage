@@ -1,4 +1,4 @@
-function out = diffusion_core(An, x, Mg_target, P, T_new, R, duration_s, bothRim, upwind, sigma_c, sigma_x, coreBC)
+function out = diffusion_core(An, x, Mg_target, P, T_new, R, duration_s, bothRim, upwind, sigma_c, sigma_x, coreBC, Dmodel, aSiO2)
 %DIFFUSION_CORE  One Mg-in-plagioclase diffusion run, apparent-melt formulation.
 %
 %   Solves the An-coupled Mg diffusion (Costa et al. 2003) after a change of
@@ -36,6 +36,10 @@ function out = diffusion_core(An, x, Mg_target, P, T_new, R, duration_s, bothRim
 %        with the last measured node. 'fixed' = Dirichlet pinned at the inferred
 %        INITIAL core apparent melt. The two bracket the plausible range: no
 %        exchange vs unlimited exchange with the unmeasured part of the crystal.
+%        Dmodel (optional char, default 'vanorman2014'): Mg diffusivity model,
+%        'vanorman2014', 'faak2013' or 'audetat2026' (see mg_diffusivity).
+%        aSiO2 (optional, default 1): silica activity, used by faak2013 and
+%        audetat2026 only.
 %   Out: struct with c_best, c_final, misfit, time_days, best_time_days, min_idx,
 %        best_score, best_rmsd, best_chi2red, weighted, and bc_influence -- the
 %        drift of the interior node at the best fit as a fraction of the initial
@@ -56,13 +60,15 @@ coreBC = lower(char(coreBC));
 if ~any(strcmp(coreBC, {'noflux','fixed'}))
     error('diffusion_core:badCoreBC', 'coreBC must be ''noflux'' or ''fixed''.');
 end
+if nargin < 13 || isempty(Dmodel), Dmodel = 'vanorman2014'; end
+if nargin < 14 || isempty(aSiO2),  aSiO2  = 1; end
 useWeighted = ~isempty(sigma_c) && sigma_c > 0;     % effective-variance reduced chi-square
 
 nodes = numel(An);
 XAn   = 0.01.*An;
 
-% Mg diffusivity, Van Orman et al. 2014, in um^2/s
-DMg = exp(-6.06 - 7.96.*XAn - (287000./(R.*T_new))).*1e12;
+% Mg diffusivity in um^2/s (default Van Orman et al. 2014; see mg_diffusivity)
+DMg = mg_diffusivity(XAn, T_new, Dmodel, aSiO2, R);
 
 % static potential field q = RTlnK/(R*T) and the melt mapping exp(q)
 q    = P.RTlnKMg_new./(R.*T_new);
@@ -172,6 +178,8 @@ out.weighted       = useWeighted;
 if useWeighted, out.best_chi2red = best_score; else, out.best_chi2red = NaN; end
 out.DMg            = DMg;
 out.coreBC         = coreBC;
+out.Dmodel         = lower(char(Dmodel));
+out.aSiO2          = aSiO2;
 % Interior-boundary influence: how far the last node drifted from its initial
 % value by the best-fit time, as a fraction of the initial profile range. Small
 % values mean the diffusion front never reached the truncation, so the retrieved

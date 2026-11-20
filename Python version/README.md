@@ -31,7 +31,9 @@ P = compute_partitioning(An, x, Mg_wt, T_K, part_model=1, SiO2_melt_new=65,
                          rim_pos=3, dMg_rim=0.0, dMg_init=0.0, complete=False)
 o = diffusion_core(An, x, Mg_wt, P, T_K, duration_s=10*365*24*3600,
                    both_rim=False, upwind=False, sigma_c=0.002, sigma_x=0,
-                   core_bc="noflux")     # or "fixed"; ignored when both_rim=True
+                   core_bc="noflux",     # or "fixed"; ignored when both_rim=True
+                   d_model="vanorman2014",   # or "faak2013" / "audetat2026"
+                   a_sio2=1.0)               # silica activity; faak2013/audetat2026 only
 print(o.best_time_days, o.best_rmsd, o.best_chi2red)
 print(o.bc_influence)   # interior-node drift at the best fit, as a fraction of
                         # the initial profile range; <~0.01-0.02 means the
@@ -39,8 +41,14 @@ print(o.bc_influence)   # interior-node drift at the best fit, as a fraction of
 
 # --- forward modeling (no fitting; snapshots at requested times) ---
 fwd = diffusion_forward(An, x, P, T_K, times_s=[0.3, 1.37, 13.7] * np.array(365*24*3600.0),
-                        both_rim=False, upwind=False, core_bc="noflux")
+                        both_rim=False, upwind=False, core_bc="noflux",
+                        d_model="vanorman2014", a_sio2=1.0)
 print(fwd.t_snap_days, fwd.c_snap.shape)
+
+# --- diffusivity on its own, and a calibration-range check ---
+from laplage_diffusion import mg_diffusivity, mg_diffusivity_check
+D_um2s = mg_diffusivity(0.01 * An, T_K, "audetat2026", a_sio2=0.6)
+print(mg_diffusivity_check("audetat2026", T_K - 273.15, An, 0.6))  # '' if in range
 ```
 
 Units: x in um, Mg in **wt%** (divide ppm by 1e4), An in mol%, T in kelvin.
@@ -54,16 +62,19 @@ the MATLAB side:
 2. update `laplage_diffusion.py` to match,
 3. run `python test_regression.py` — all checks must pass.
 
-The 12 fitting cases cover: all four partitioning models, the melt offsets,
+The 15 fitting cases cover: all four partitioning models, all three Mg
+diffusivity models (Van Orman 2014, Faak 2013, Audétat 2026), the melt offsets,
 the complete (rim-to-rim) boundary, the upwind scheme, the weighted
 (reduced chi-square) misfit, the sharp-step synthetic Mutch profile
 (19,414 timesteps), and the fixed-core interior boundary — including a
 deliberately truncated profile (dataset 3) short enough that the no-flux and
 fixed-core options give measurably different timescales, which is what pins
 that branch cross-language. Plus MATLAB `smoothdata('gaussian', w)` for
-w = 2,4,5,8.
-The 2 forward-model cases cover the default (centered, no-flux core) and
-upwind + complete (rim-to-rim) branches, each with 3 snapshot times.
+w = 2,4,5,8, and the three diffusivity expressions evaluated directly on an
+X_An x T x aSiO2 grid.
+The 3 forward-model cases cover the default (centered, no-flux core),
+upwind + complete (rim-to-rim), and Audétat-diffusivity branches, each with 3
+snapshot times.
 Partitioning and smoothing agree to ~1e-15 (machine precision); diffusion
 outputs (fitting and forward) agree to better than 1e-6.
 

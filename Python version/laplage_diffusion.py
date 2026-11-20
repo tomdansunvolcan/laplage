@@ -16,6 +16,8 @@ drift velocity V = dD/dx + D*dq/dx:
 
     du/dt = D d2u/dx2 + V du/dx
 
+D(An, T[, aSiO2]) comes from one of three published models (mg_diffusivity:
+Van Orman et al. 2014 by default, Faak et al. 2013, Audétat et al. 2026),
 with a Dirichlet melt reservoir at the rim (x = 0) and either a no-flux core
 (partial profile, default) or a second Dirichlet rim (complete, rim-to-rim).
 The best-fit timescale minimises either the equal-weight RMSD or, when
@@ -34,6 +36,80 @@ from dataclasses import dataclass, field
 import numpy as np
 
 R_GAS = 8.3144621  # gas constant, J mol-1 K-1
+
+
+# --------------------------------------------------------------------------
+# Mg diffusivity
+# --------------------------------------------------------------------------
+
+# model key -> display name (same keys/order as mg_diffusivity_models.m)
+D_MODELS = {
+    "vanorman2014": "Van Orman 2014",
+    "faak2013": "Faak 2013",
+    "audetat2026": "Audétat 2026",
+}
+
+# experimental calibration ranges: (T_C range, An mol% range, aSiO2 range or None)
+D_MODEL_RANGES = {
+    "vanorman2014": ((800, 1150), (23, 93), None),
+    "faak2013": ((1100, 1200), (51, 68), (0.62, 1.0)),
+    "audetat2026": ((800, 1200), (23, 93), (0.62, 1.0)),
+}
+
+
+def mg_diffusivity(XAn, T, model="vanorman2014", a_sio2=1.0, R=R_GAS):
+    """Mg-in-plagioclase diffusivity in um^2/s (mirrors mg_diffusivity.m).
+
+    XAn : anorthite mole fraction (scalar or array, 0-1)
+    T : temperature (K)
+    model :
+        'vanorman2014' -- Van Orman et al. (2014), EPSL 385, eq. 4:
+            ln D = -6.06 - 7.96 XAn - 287 kJ/mol / RT  (m^2/s). An23-93,
+            800-1150 C; experiments near aSiO2 = 1, so a_sio2 is NOT used.
+        'faak2013' -- Faak et al. (2013), GCA 123, eq. 41:
+            D = 2.2e-3 exp(-355109 / RT) aSiO2^2.6  (m^2/s). An51-68,
+            1100-1200 C; no XAn dependence, so dD/dx = 0.
+        'audetat2026' -- Audétat et al. (2026), J. Petrology, eq. 1 (joint
+            fit to the Faak and Van Orman data):
+            log10 D = -2.99 XAn - 4.03 - 262914 / (2.303 RT) - 1.87 (1 - aSiO2)
+    a_sio2 : silica activity relative to quartz, 0 < a_sio2 <= 1
+             (ignored by 'vanorman2014').
+    """
+    XAn = np.asarray(XAn, float)
+    model = str(model).lower()
+    if model != "vanorman2014" and not (0 < a_sio2 <= 1):
+        raise ValueError(f"a_sio2 must be in (0, 1] (silica activity relative to quartz); got {a_sio2}")
+    if model == "vanorman2014":
+        D = np.exp(-6.06 - 7.96 * XAn - 287000.0 / (R * T))
+    elif model == "faak2013":
+        D = 2.2e-3 * np.exp(-355109.0 / (R * T)) * a_sio2**2.6 * np.ones_like(XAn)
+    elif model == "audetat2026":
+        # 2.303 kept as printed in the paper (not ln 10) to reproduce it exactly
+        D = 10.0**(-2.99 * XAn - 4.03 - 262914.0 / (2.303 * R * T) - 1.87 * (1 - a_sio2))
+    else:
+        raise ValueError(f"unknown diffusivity model {model!r} "
+                         f"(use one of {', '.join(D_MODELS)})")
+    return D * 1e12   # m^2/s -> um^2/s
+
+
+def mg_diffusivity_check(model, T_C, An, a_sio2=1.0):
+    """Returns '' if the model is used inside its experimental calibration
+    range, otherwise a one-line warning (mirrors mg_diffusivity_check.m).
+    An is the profile in mol% (min/max are checked). Nothing is clamped."""
+    rng = D_MODEL_RANGES.get(str(model).lower())
+    if rng is None:
+        return ""
+    (T0, T1), (A0, A1), ar = rng
+    parts = []
+    if T_C < T0 or T_C > T1:
+        parts.append(f"T {T_C:.0f} C outside {T0}-{T1} C")
+    An = np.asarray(An, float)
+    amin, amax = float(np.min(An)), float(np.max(An))
+    if amin < A0 or amax > A1:
+        parts.append(f"An {amin:.0f}-{amax:.0f} outside An{A0}-{A1}")
+    if ar is not None and (a_sio2 < ar[0] or a_sio2 > ar[1]):
+        parts.append(f"aSiO2 {a_sio2:.2f} outside {ar[0]:.2f}-{ar[1]:.2f}")
+    return "D_Mg extrapolated: " + "; ".join(parts) if parts else ""
 
 
 # --------------------------------------------------------------------------
@@ -175,12 +251,15 @@ class DiffusionResult:
     core_bc: str = "noflux"
     bc_influence: float = math.nan   # interior-node drift at the best fit,
                                      # as a fraction of the initial profile range
+    d_model: str = "vanorman2014"
+    a_sio2: float = 1.0
 
 
 def diffusion_core(An, x, Mg_target, P: PartitioningResult, T_new, R=R_GAS,
                    duration_s=10 * 365 * 24 * 3600.0, both_rim=False,
                    upwind=False, sigma_c=None, sigma_x=0.0,
-                   core_bc="noflux") -> DiffusionResult:
+                   core_bc="noflux", d_model="vanorman2014",
+                   a_sio2=1.0) -> DiffusionResult:
     """One Mg diffusion run in apparent-melt space; returns the best fit vs Mg_target.
 
     both_rim : False = no-flux core (partial profile, default);
@@ -196,6 +275,9 @@ def diffusion_core(An, x, Mg_target, P: PartitioningResult, T_new, R=R_GAS,
     sigma_c  : analytical Mg uncertainty (wt%). If given (>0) the misfit is the
                effective-variance reduced chi-square; otherwise the plain RMSD.
     sigma_x  : spatial (positional) uncertainty (um) for the weighted misfit.
+    d_model  : Mg diffusivity model, 'vanorman2014' (default), 'faak2013' or
+               'audetat2026' (see mg_diffusivity).
+    a_sio2   : silica activity, used by faak2013 and audetat2026 only.
     """
     An = np.asarray(An, float).ravel()
     x = np.asarray(x, float).ravel()
@@ -207,8 +289,8 @@ def diffusion_core(An, x, Mg_target, P: PartitioningResult, T_new, R=R_GAS,
     if core_bc not in ("noflux", "fixed"):
         raise ValueError("core_bc must be 'noflux' or 'fixed'")
 
-    # Mg diffusivity, Van Orman et al. 2014, um^2/s
-    DMg = np.exp(-6.06 - 7.96 * XAn - 287000.0 / (R * T_new)) * 1e12
+    # Mg diffusivity in um^2/s (default Van Orman et al. 2014; see mg_diffusivity)
+    DMg = mg_diffusivity(XAn, T_new, d_model, a_sio2, R)
 
     # static potential field q = RTlnK/(R*T) and the melt mapping exp(q)
     q = np.asarray(P.RTlnKMg_new, float) / (R * T_new)
@@ -311,7 +393,8 @@ def diffusion_core(An, x, Mg_target, P: PartitioningResult, T_new, R=R_GAS,
                            best_rmsd=best_rmsd_val,
                            best_chi2red=best_score if use_weighted else math.nan,
                            weighted=use_weighted, DMg=DMg,
-                           core_bc=core_bc, bc_influence=bc_influence)
+                           core_bc=core_bc, bc_influence=bc_influence,
+                           d_model=str(d_model).lower(), a_sio2=a_sio2)
 
 
 # --------------------------------------------------------------------------
@@ -333,7 +416,8 @@ def diffusion_forward(An, x, P: PartitioningResult, T_new, R=R_GAS,
                       times_s=(1 * 365 * 24 * 3600.0, 10 * 365 * 24 * 3600.0,
                                 100 * 365 * 24 * 3600.0),
                       both_rim=False, upwind=False,
-                      core_bc="noflux") -> ForwardResult:
+                      core_bc="noflux", d_model="vanorman2014",
+                      a_sio2=1.0) -> ForwardResult:
     """Forward Mg diffusion: profile snapshots at requested times, no fitting.
 
     Same apparent-melt numerics as diffusion_core (centered/upwind advection,
@@ -343,7 +427,7 @@ def diffusion_forward(An, x, P: PartitioningResult, T_new, R=R_GAS,
     actual times can differ from requested by up to dt).
 
     times_s : sequence of snapshot times in seconds, any order.
-    both_rim, upwind, core_bc : same meaning as diffusion_core.
+    both_rim, upwind, core_bc, d_model, a_sio2 : same meaning as diffusion_core.
     """
     An = np.asarray(An, float).ravel()
     x = np.asarray(x, float).ravel()
@@ -354,8 +438,8 @@ def diffusion_forward(An, x, P: PartitioningResult, T_new, R=R_GAS,
         raise ValueError("core_bc must be 'noflux' or 'fixed'")
     times_s = np.asarray(times_s, float).ravel()
 
-    # Mg diffusivity, Van Orman et al. 2014, um^2/s
-    DMg = np.exp(-6.06 - 7.96 * XAn - 287000.0 / (R * T_new)) * 1e12
+    # Mg diffusivity in um^2/s (default Van Orman et al. 2014; see mg_diffusivity)
+    DMg = mg_diffusivity(XAn, T_new, d_model, a_sio2, R)
 
     # static potential field q = RTlnK/(R*T) and the melt mapping exp(q)
     q = np.asarray(P.RTlnKMg_new, float) / (R * T_new)

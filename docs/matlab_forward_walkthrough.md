@@ -63,8 +63,8 @@ automatically.
 If you loaded a multi-profile spreadsheet (Option B), use **`< Prev`** / **`Next >`**
 to step through profiles one at a time. Each time you move to a new profile:
 - the rim_pos slider's range/ticks are rebuilt for that profile's node count (and reset
-  to 3 if the previous rim_pos no longer fits). In the synthetic profile that loads by default, there are 451 x nodes and we can set the rim position to node 150. We can also set **Boundary conditions** to *Rim-to-rim (complete)* since the profile goes from one side of the crystal to the other (see §5.9 below).
-- any custom initial profile you'd loaded is cleared (see §5.5 below) — it was built
+  to 3 if the previous rim_pos no longer fits). In the synthetic profile that loads by default, there are 451 x nodes and we can set the rim position to node 150. We can also set **Boundary conditions** to *Rim-to-rim (complete)* since the profile goes from one side of the crystal to the other (see §5.10 below).
+- any custom initial profile you'd loaded is cleared (see §5.9 below) — it was built
   for the previous profile's node count and won't generally match the new one,
 - the Partitioning tab redraws for the new profile, and the Forward model tab is
   cleared (you'll need to click **Run forward model** again for this profile).
@@ -105,36 +105,44 @@ All of these live in the Controls panel, in order top to bottom:
    Partition model = Custom (they're greyed out otherwise). Defaults: -34100 / -17400.
 3. **SiO2 melt (wt%)** — default 60. Used by the Mutch and Dohmen & Blundy models.
 4. **T (C)** — default 1000. Temperature used throughout (partitioning and diffusivity).
-5. **rim_pos (nodes)** — slider; how many nodes at the rim make up the initial melt
+5. **D_Mg model** / **aSiO2 (for D_Mg)** — the Mg diffusivity law. *Van Orman 2014* is
+   the default (depends on An and T; calibrated An23–93, 800–1150 °C, in experiments
+   buffered near aSiO2 = 1). *Faak 2013* depends on T and aSiO2 but not An (calibrated
+   An51–68, 1100–1200 °C, aSiO2 ≈ 0.62–1). *Audétat 2026* is a joint fit to both data
+   sets and depends on An, T and aSiO2. **aSiO2** is the silica activity relative to
+   quartz (1 = quartz-saturated) and is greyed out for Van Orman. The result line names
+   the model used and warns when T, the profile's An range or aSiO2 lies outside that
+   model's experimental calibration (values are never clamped).
+6. **rim_pos (nodes)** — slider; how many nodes at the rim make up the initial melt
    "step" (see the top-right Partitioning panel). Its range depends on the loaded
    profile's node count.
-6. **Rim melt Mg (wt%)** — default 1.0. The melt composition in equilibrium with the
+7. **Rim melt Mg (wt%)** — default 1.0. The melt composition in equilibrium with the
    rim — this is the *final* state the model diffuses toward, and stays fixed at the
    rim boundary throughout the run.
-7. **Interior melt Mg (wt%)** — default 2.0. The melt composition setting the
+8. **Interior melt Mg (wt%)** — default 2.0. The melt composition setting the
    *initial* interior plateau (before any diffusion).
-8. **Load initial Mg profile...** / **Use loaded profile as initial condition** — see
+9. **Load initial Mg profile...** / **Use loaded profile as initial condition** — see
    §7 below (multi-episode / 2-step workflow) — skip this on a first run.
-9. **Boundary conditions** — a dropdown with three options. The rim (first node) is
-   always a Dirichlet melt reservoir; this sets what happens at the *far* end of the
-   traverse.
-   - *Core: no-flux (partial)* — the default. A Neumann boundary: the crystal beyond
-     the end of the traverse is taken to be in local partitioning equilibrium with the
-     last node. Exact if the profile ends at the crystal centre.
-   - *Core: fixed at initial (partial)* — a Dirichlet boundary pinned at the inferred
-     initial core composition, i.e. the unmeasured crystal acts as an unlimited
-     reservoir.
-   - *Rim-to-rim (complete)* — for a *complete* crystal cross-section (rim-to-rim, not
-     just rim-to-core): the model pins **both** ends to the rim melt value and puts the
-     step at both ends.
+10. **Boundary conditions** — a dropdown with three options. The rim (first node) is
+    always a Dirichlet melt reservoir; this sets what happens at the *far* end of the
+    traverse.
+    - *Core: no-flux (partial)* — the default. A Neumann boundary: the crystal beyond
+      the end of the traverse is taken to be in local partitioning equilibrium with the
+      last node. Exact if the profile ends at the crystal centre.
+    - *Core: fixed at initial (partial)* — a Dirichlet boundary pinned at the inferred
+      initial core composition, i.e. the unmeasured crystal acts as an unlimited
+      reservoir.
+    - *Rim-to-rim (complete)* — for a *complete* crystal cross-section (rim-to-rim, not
+      just rim-to-core): the model pins **both** ends to the rim melt value and puts the
+      step at both ends.
 
-   The two partial-profile options bracket the plausible interior behaviour (no
-   exchange versus unlimited exchange with the unmeasured part of the crystal).
-10. **Upwind advection (vs centered)** — off by default (centered, 2nd-order). Tick
+    The two partial-profile options bracket the plausible interior behaviour (no
+    exchange versus unlimited exchange with the unmeasured part of the crystal).
+11. **Upwind advection (vs centered)** — off by default (centered, 2nd-order). Tick
     this if your An profile has a very sharp step and the centered scheme produces
     visible oscillations near it — upwind is more numerically robust but more
     diffusive/dissipative. For many of the synthetic profiles accompanying the codes, abrupt changes in An force us to use upwind.
-11. **An smooth window** — default 1 (no smoothing). A Gaussian smoothing window
+12. **An smooth window** — default 1 (no smoothing). A Gaussian smoothing window
     applied to the raw An profile before anything else uses it; only useful for noisy
     An data, and best avoided across a sharp Mutch-model transition (it can manufacture
     spurious features).

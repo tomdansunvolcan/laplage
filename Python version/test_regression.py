@@ -13,7 +13,8 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from laplage_diffusion import compute_partitioning, diffusion_core, diffusion_forward, smooth_an
+from laplage_diffusion import (compute_partitioning, diffusion_core, diffusion_forward,
+                               mg_diffusivity, smooth_an)
 
 HERE = Path(__file__).parent
 REL_TOL_PART = 1e-9    # partitioning is straight algebra: near machine precision
@@ -71,7 +72,8 @@ for case in ref["cases"]:
     o = diffusion_core(An, x, Mg, P, case["T"], R, case["duration_s"],
                        both_rim=bool(case["bothRim"]), upwind=bool(case["upwind"]),
                        sigma_c=sigma_c, sigma_x=case["sigma_x"],
-                       core_bc=case.get("coreBC", "noflux"))
+                       core_bc=case.get("coreBC", "noflux"),
+                       d_model=case.get("Dmodel", "vanorman2014"), a_sio2=case.get("aSiO2", 1.0))
 
     if len(o.misfit) != case["n_timesteps"]:
         failures.append(f"{nm}: n_timesteps {len(o.misfit)} vs {case['n_timesteps']}")
@@ -123,13 +125,23 @@ for case in ref.get("forward_cases", []):
     Pf = SimpleNamespace(RTlnKMg_new=Pm.RTlnKMg_new, C_Mg_liq_eq_rim=Mg_rim,
                          C_Mg_plg_new=Mg_rim * expq, C_Mg_plg_old=C_liq_init * expq)
 
-    fwd = diffusion_forward(An, x, Pf, T, R, case["times_s"], both_rim=both_rim, upwind=upwind)
+    fwd = diffusion_forward(An, x, Pf, T, R, case["times_s"], both_rim=both_rim, upwind=upwind,
+                            d_model=case.get("Dmodel", "vanorman2014"), a_sio2=case.get("aSiO2", 1.0))
 
     check(f"{nm}: dt", fwd.dt, case["dt"], REL_TOL_DIFF)
     check(f"{nm}: t_snap_days", fwd.t_snap_days, case["t_snap_days"], REL_TOL_DIFF)
     check(f"{nm}: c_snap", fwd.c_snap, case["c_snap"], REL_TOL_DIFF)
     check(f"{nm}: u_snap", fwd.u_snap, case["u_snap"], REL_TOL_DIFF)
     print(f"  {nm:<24} dt={fwd.dt:.4g} s  t_snap={np.array2string(fwd.t_snap_days, precision=2)} d")
+
+# --- Mg diffusivity models evaluated directly on a grid ---------------------
+if "dmodel" in ref:
+    g = ref["dmodel"]
+    for m in g["models"]:
+        got = [mg_diffusivity(xa, tc + 273.15, m, a, R)
+               for a in g["aSiO2"] for tc in g["T_C"] for xa in g["XAn"]]   # XAn fastest
+        check(f"mg_diffusivity {m}", got, g[m], REL_TOL_PART)
+    print(f"  mg_diffusivity models {g['models']} checked on a {len(g['XAn'])}x{len(g['T_C'])}x{len(g['aSiO2'])} grid")
 
 # --- An smoothing vs MATLAB smoothdata('gaussian', w) ----------------------
 if "smooth" in ref:

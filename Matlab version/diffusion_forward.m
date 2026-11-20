@@ -1,4 +1,4 @@
-function out = diffusion_forward(An, x, P, T_new, R, times_s, bothRim, upwind, coreBC)
+function out = diffusion_forward(An, x, P, T_new, R, times_s, bothRim, upwind, coreBC, Dmodel, aSiO2)
 %DIFFUSION_FORWARD  Forward Mg diffusion: profile snapshots at requested times.
 %
 %   Same apparent-melt numerics as diffusion_core (centered/upwind advection,
@@ -13,6 +13,8 @@ function out = diffusion_forward(An, x, P, T_new, R, times_s, bothRim, upwind, c
 %        coreBC (optional char, default 'noflux'): interior boundary for a
 %        partial profile, 'noflux' (Neumann) or 'fixed' (Dirichlet at the
 %        inferred initial core). Ignored when bothRim is true. See diffusion_core.
+%        Dmodel (optional char, default 'vanorman2014') and aSiO2 (optional,
+%        default 1): Mg diffusivity model and silica activity, see mg_diffusivity.
 %   Out: struct with
 %        c_snap        [numel(times) x nodes] Mg profiles at the snapshots
 %        u_snap        same in apparent-melt space u = C*exp(-q)
@@ -26,13 +28,15 @@ coreBC = lower(char(coreBC));
 if ~any(strcmp(coreBC, {'noflux','fixed'}))
     error('diffusion_forward:badCoreBC', 'coreBC must be ''noflux'' or ''fixed''.');
 end
+if nargin < 10 || isempty(Dmodel), Dmodel = 'vanorman2014'; end
+if nargin < 11 || isempty(aSiO2),  aSiO2  = 1; end
 
 nodes = numel(An);
 XAn   = 0.01.*An;
 times_s = times_s(:)';                         % row, keep user order
 
-% Mg diffusivity, Van Orman et al. 2014, in um^2/s
-DMg = exp(-6.06 - 7.96.*XAn - (287000./(R.*T_new))).*1e12;
+% Mg diffusivity in um^2/s (default Van Orman et al. 2014; see mg_diffusivity)
+DMg = mg_diffusivity(XAn, T_new, Dmodel, aSiO2, R);
 
 % static potential field q = RTlnK/(R*T) and the melt mapping exp(q)
 q    = P.RTlnKMg_new./(R.*T_new);

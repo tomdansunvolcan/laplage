@@ -77,11 +77,16 @@ Same set as the MATLAB batch GUI, laid out in rows:
 2. **Custom A** / **Custom B** — used only when Partition = Custom.
 3. **SiO2 melt** / **T mean (C)** / **T sigma (K)** — melt SiO2 (default 65), mean
    temperature (default 970) and its Monte-Carlo spread (default 50).
-4. **rim_pos** / **dMg rim** / **dMg init** — the rim-step slider, and manual offsets
+4. **D_Mg model** / **aSiO2** — the Mg diffusivity law (*Van Orman 2014*, the default;
+   *Faak 2013*; *Audétat 2026*) and the silica activity used by the latter two, identical
+   to the MATLAB GUI (see its walkthrough §5 for each model's calibration range). The
+   status line names the model and warns when it is used outside its calibration; both
+   values are saved per profile and in the summary CSV (`D_model`, `aSiO2`).
+5. **rim_pos** / **dMg rim** / **dMg init** — the rim-step slider, and manual offsets
    (default 0/0) added on top of the data-derived rim/interior melt equilibrium values
    (same "offset, not absolute value" semantics as the MATLAB batch GUI — see its
    walkthrough §5 if you want the full explanation).
-5. **Boundary conditions** — a dropdown with three options, identical to the MATLAB
+6. **Boundary conditions** — a dropdown with three options, identical to the MATLAB
    GUI. The rim (first node) is always a Dirichlet melt reservoir; this sets the *far*
    end of the traverse: *Core: no-flux (partial)* (the default Neumann boundary, i.e.
    the crystal beyond the traverse is in local partitioning equilibrium with the last
@@ -89,10 +94,10 @@ Same set as the MATLAB batch GUI, laid out in rows:
    core, i.e. an unlimited reservoir), or *Rim-to-rim (complete)* (both ends pinned to
    the rim melt). The two partial options bracket the plausible interior behaviour —
    see the `bc_influence` diagnostic in §7 for when the choice matters.
-6. **Upwind advection (vs centered)** / **An smooth** — same meaning as MATLAB: upwind
+7. **Upwind advection (vs centered)** / **An smooth** — same meaning as MATLAB: upwind
    trades accuracy for robustness on sharp An steps; An smooth is a Gaussian window
    (1 = none).
-7. **Mg sigma** / **sigma_x um** / **Dur. (yr)** / **N samples** — analytical Mg
+8. **Mg sigma** / **sigma_x um** / **Dur. (yr)** / **N samples** — analytical Mg
    uncertainty (defaults 0.0020), spatial uncertainty (default 0, enables the
    effective-variance chi-square misfit if > 0), max trial duration (default 10 yr),
    and Monte Carlo sample count (default 1000).

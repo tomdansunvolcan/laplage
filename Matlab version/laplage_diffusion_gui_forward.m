@@ -20,6 +20,7 @@ col = struct('dark','#001219','navy','#005F73','sea','#219EBC', ...
              'lightsea','#94D2BD','sun','#FFB703','lightred','#ff7366','red','#AE2012');
 tcol = {'#FFB703','#FF6700','#9B2226'};   % snapshot colours: early -> late
 APP_NAME = laplage_appname();          % single source of truth; see laplage_appname.m
+[DMODEL_KEYS, DMODEL_ITEMS, DMODEL_TIP] = mg_diffusivity_models();   % D_Mg dropdown contents
 
 D = struct('loaded',false,'An',[],'An_raw',[],'x',[],'folder','', ...
            'profiles',[],'np',0,'cur',1,'customMg',[],'customMgLoaded',false);
@@ -38,9 +39,10 @@ H.appName = uilabel(G,'Text',APP_NAME,'FontWeight','bold','FontSize',16,'FontCol
 H.appName.Layout.Row = 1;  H.appName.Layout.Column = [1 2];
 
 cp = uipanel(G,'Title','Controls','FontWeight','bold');  cp.Layout.Column = 1;  cp.Layout.Row = 2;
-cg = uigridlayout(cp,[27 2]);
-cg.RowHeight = {26,26,26,18, 24,24,24,24,24, 34,24, 24,24, 24,18,20, 20,20,24, 24,24,24, 26,26,26,'1x',34};
+cg = uigridlayout(cp,[29 2]);
+cg.RowHeight = {26,26,26,18, 24,24,24,24,24, 24,24, 34,24, 24,24, 24,18,20, 20,20,24, 24,24,24, 26,26,26,56,96};   % status, result: fixed (a '1x' row collapses to 0 once the grid scrolls)
 cg.ColumnWidth = {135,'1x'};  cg.RowSpacing = 3;
+cg.Scrollable = 'on';                  % keeps every control reachable on short screens
 
 H.loadBtn = uibutton(cg,'Text','Load profile folder...','ButtonPushedFcn',@onLoadFolder);
 H.loadBtn.Layout.Row = 1;  H.loadBtn.Layout.Column = [1 2];
@@ -65,56 +67,66 @@ H.Bcustom = addNum(cg,7,'Custom B',-17400,@onParam);
 H.SiO2    = addNum(cg,8,'SiO2 melt (wt%)',60,@onParam);
 H.Tmean   = addNum(cg,9,'T (C)',1000,@onParam);
 
-addLabel(cg,10,1,'rim_pos (nodes)');
+% Mg diffusivity model (see mg_diffusivity.m). aSiO2 is only used by Faak and
+% Audetat; Van Orman et al. (2014) experiments were buffered near aSiO2 = 1.
+addLabel(cg,10,1,'D_Mg model');
+H.Dmodel = uidropdown(cg,'Items',DMODEL_ITEMS,'ItemsData',DMODEL_KEYS, ...
+    'Value','vanorman2014','ValueChangedFcn',@onParam,'Tooltip',DMODEL_TIP);
+H.Dmodel.Layout.Row = 10;  H.Dmodel.Layout.Column = 2;
+H.aSiO2   = addNum(cg,11,'aSiO2 (for D_Mg)',1,@onParam);
+H.aSiO2.Limits = [0.01 1];
+H.aSiO2.Tooltip = 'Silica activity relative to quartz (1 = quartz-saturated). Used by the Faak and Audetat diffusivity models only.';
+
+addLabel(cg,12,1,'rim_pos (nodes)');
 H.rim = uislider(cg,'Limits',[1 10],'Value',1,'MajorTicks',[1 10],'MajorTickLabels',{'1','10'}, ...
     'ValueChangedFcn',@onRim,'Tag','rim');
-H.rim.Layout.Row = 10;  H.rim.Layout.Column = 2;
+H.rim.Layout.Row = 12;  H.rim.Layout.Column = 2;
 H.rimLbl = uilabel(cg,'Text','rim_pos = 1','FontWeight','bold','Tag','rimLbl');
-H.rimLbl.Layout.Row = 11;  H.rimLbl.Layout.Column = 1;
+H.rimLbl.Layout.Row = 13;  H.rimLbl.Layout.Column = 1;
 H.rimEdit = uieditfield(cg,'numeric','Value',1,'Limits',[1 10],'RoundFractionalValues','on', ...
     'ValueChangedFcn',@onRimEdit,'Tag','rimEdit');
-H.rimEdit.Layout.Row = 11;  H.rimEdit.Layout.Column = 2;
+H.rimEdit.Layout.Row = 13;  H.rimEdit.Layout.Column = 2;
 
-H.MgRim = addNum(cg,12,'Rim melt Mg (wt%)',1.0,@onParam);       % final melt (eq. with rim)
-H.MgInt = addNum(cg,13,'Interior melt Mg (wt%)',2.0,@onParam);  % initial interior melt
+H.MgRim = addNum(cg,14,'Rim melt Mg (wt%)',1.0,@onParam);       % final melt (eq. with rim)
+H.MgInt = addNum(cg,15,'Interior melt Mg (wt%)',2.0,@onParam);  % initial interior melt
 
 H.loadInitBtn = uibutton(cg,'Text','Load initial Mg profile...','ButtonPushedFcn',@onLoadInitProfile);
-H.loadInitBtn.Layout.Row = 14;  H.loadInitBtn.Layout.Column = [1 2];
+H.loadInitBtn.Layout.Row = 16;  H.loadInitBtn.Layout.Column = [1 2];
 H.customLbl = uilabel(cg,'Text','(no custom initial profile loaded)','FontAngle','italic','FontSize',10);
-H.customLbl.Layout.Row = 15;  H.customLbl.Layout.Column = [1 2];
+H.customLbl.Layout.Row = 17;  H.customLbl.Layout.Column = [1 2];
 H.useCustomInit = uicheckbox(cg,'Text','Use loaded profile as initial condition','Value',false, ...
     'Enable',false,'ValueChangedFcn',@onParam);
-H.useCustomInit.Layout.Row = 16;  H.useCustomInit.Layout.Column = [1 2];
+H.useCustomInit.Layout.Row = 18;  H.useCustomInit.Layout.Column = [1 2];
 
 % Boundary conditions (see diffusion_core): the rim is always a Dirichlet melt
 % reservoir; this selects the far end of the traverse. no-flux and fixed-core
 % bracket the plausible interior behaviour for a partial profile.
-addLabel(cg,17,1,'Boundary conditions');
+addLabel(cg,19,1,'Boundary conditions');
 H.bc = uidropdown(cg,'Items',{'Core: no-flux (partial)','Core: fixed at initial (partial)','Rim-to-rim (complete)'}, ...
     'ItemsData',{'noflux','fixed','rimrim'},'Value','noflux','ValueChangedFcn',@onParam);
-H.bc.Layout.Row = 17;  H.bc.Layout.Column = 2;
+H.bc.Layout.Row = 19;  H.bc.Layout.Column = 2;
 H.upwind = uicheckbox(cg,'Text','Upwind advection (vs centered)','Value',false);
-H.upwind.Layout.Row = 18;  H.upwind.Layout.Column = [1 2];
-H.smooth = addNum(cg,19,'An smooth window',1,@onSmooth);
+H.upwind.Layout.Row = 20;  H.upwind.Layout.Column = [1 2];
+H.smooth = addNum(cg,21,'An smooth window',1,@onSmooth);
 
-H.t1 = addNum(cg,20,'Time 1 (yr)',0.3,[]);
-H.t2 = addNum(cg,21,'Time 2 (yr)',1.37,[]);
-H.t3 = addNum(cg,22,'Time 3 (yr)',13.7,[]);
+H.t1 = addNum(cg,22,'Time 1 (yr)',0.3,[]);
+H.t2 = addNum(cg,23,'Time 2 (yr)',1.37,[]);
+H.t3 = addNum(cg,24,'Time 3 (yr)',13.7,[]);
 
-H.runBtn = uibutton(cg,'Text','Run forward model','BackgroundColor',[0.80 0.90 0.80], ...
+H.runBtn = uibutton(cg,'Text','Run forward model','BackgroundColor',[0.80 0.90 0.80],'FontColor',[0 0 0], ...
     'ButtonPushedFcn',@onRunForward);
-H.runBtn.Layout.Row = 23;  H.runBtn.Layout.Column = [1 2];
-H.exportBtn = uibutton(cg,'Text','Export figures (PDF)','BackgroundColor',[0.92 0.90 0.98], ...
+H.runBtn.Layout.Row = 25;  H.runBtn.Layout.Column = [1 2];
+H.exportBtn = uibutton(cg,'Text','Export figures (PDF)','BackgroundColor',[0.92 0.90 0.98],'FontColor',[0 0 0], ...
     'ButtonPushedFcn',@onExport);
-H.exportBtn.Layout.Row = 24;  H.exportBtn.Layout.Column = [1 2];
-H.saveBtn = uibutton(cg,'Text','Save longest-time profile...','BackgroundColor',[0.90 0.95 0.85], ...
+H.exportBtn.Layout.Row = 26;  H.exportBtn.Layout.Column = [1 2];
+H.saveBtn = uibutton(cg,'Text','Save longest-time profile...','BackgroundColor',[0.90 0.95 0.85],'FontColor',[0 0 0], ...
     'ButtonPushedFcn',@onSaveProfile);
-H.saveBtn.Layout.Row = 25;  H.saveBtn.Layout.Column = [1 2];
+H.saveBtn.Layout.Row = 27;  H.saveBtn.Layout.Column = [1 2];
 
 H.status = uilabel(cg,'Text','Load a profile folder or test dataset to begin.','WordWrap','on');
-H.status.Layout.Row = 26;  H.status.Layout.Column = [1 2];
+H.status.Layout.Row = 28;  H.status.Layout.Column = [1 2];
 H.result = uilabel(cg,'Text','','WordWrap','on','FontWeight','bold','FontSize',13);
-H.result.Layout.Row = 27;  H.result.Layout.Column = [1 2];
+H.result.Layout.Row = 29;  H.result.Layout.Column = [1 2];
 
 updateCustomEnable();
 
@@ -427,10 +439,13 @@ setRunEnabled(false);
         H.status.Text = 'Running forward model...';  drawnow;
         P = drawPartition();
         fwd = diffusion_forward(D.An,D.x,P,T,R,times_yr.*365*24*3600, ...
-                                bcComplete(),H.upwind.Value,bcCore());
+                                bcComplete(),H.upwind.Value,bcCore(), ...
+                                H.Dmodel.Value,H.aSiO2.Value);
         drawForward(P,fwd);
         tstr = strjoin(arrayfun(@(t) sprintf('%.3g yr',t/365),fwd.t_snap_days,'Uni',0),', ');
-        H.result.Text = sprintf('Snapshots at %s  (dt = %.3g days)', tstr, fwd.dt/86400);
+        H.result.Text = sprintf('Snapshots at %s  (dt = %.3g days)\n%s', tstr, fwd.dt/86400, ...
+            dmodelText(H.Dmodel.Value,H.aSiO2.Value, ...
+                       mg_diffusivity_check(H.Dmodel.Value,H.Tmean.Value,D.An,H.aSiO2.Value)));
         H.status.Text = 'Forward model done. See Forward model tab.';
         tg.SelectedTab = tabF;
 
@@ -581,6 +596,14 @@ setRunEnabled(false);
     function updateCustomEnable()
         s = matlab.lang.OnOffSwitchState(H.model.Value == 3);
         H.Acustom.Enable = s;  H.Bcustom.Enable = s;
+        H.aSiO2.Enable = matlab.lang.OnOffSwitchState(~strcmp(H.Dmodel.Value,'vanorman2014'));
+    end
+
+    % one-line description of the diffusivity used, plus any range warning
+    function txt = dmodelText(key,a,note)
+        txt = ['D_Mg: ' DMODEL_ITEMS{strcmp(DMODEL_KEYS,key)}];
+        if ~strcmp(key,'vanorman2014'), txt = sprintf('%s, aSiO2 = %.2f',txt,a); end
+        if ~isempty(note), txt = sprintf('%s\n%s',txt,note); end
     end
 
     function setRunEnabled(tf)

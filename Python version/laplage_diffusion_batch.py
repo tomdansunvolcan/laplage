@@ -32,7 +32,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from laplage_diffusion import compute_partitioning, diffusion_core, smooth_an
+from laplage_diffusion import (compute_partitioning, diffusion_core, mg_diffusivity_check,
+                               smooth_an)
 
 # ============================ PARAMETERS ====================================
 DATA_XLSX = Path(__file__).parent / ".." / "Tests Lubbers 2024" / "Lubbers_plag_profiles_clean.xlsx"
@@ -49,6 +50,10 @@ CORE_BC = "noflux"       # partial profiles only, ignored if COMPLETE:
                          #   'fixed'  = Dirichlet pinned at the initial core
                          # the two bracket the plausible interior behaviour
 UPWIND = False           # False=centered advection; True=1st-order upwind
+D_MODEL = "vanorman2014" # Mg diffusivity: 'vanorman2014' (default), 'faak2013',
+                         #   'audetat2026' (see mg_diffusivity in laplage_diffusion.py)
+A_SIO2 = 1.0             # silica activity (rel. to quartz), used by faak2013 and
+                         #   audetat2026 only; 1 = quartz-saturated
 SIGMA_X = 0.0            # spatial uncertainty (um); 0 = concentration-only
 DURATION_YR = 10.0       # max run duration (years), both episodes
 
@@ -141,14 +146,14 @@ def run_episode(profiles, ep, custom_init=None, label=""):
             P, _ = compute_P_custom(An, pr['x'], Mg, Td[k], PART_MODEL, SIO2_MELT, RIM_POS, opts, cm)
             o = diffusion_core(An, pr['x'], Mg, P, Td[k], R, dur, both_rim=COMPLETE,
                                upwind=UPWIND, sigma_c=ep['SIGMA_MG'], sigma_x=SIGMA_X,
-                               core_bc=CORE_BC)
+                               core_bc=CORE_BC, d_model=D_MODEL, a_sio2=A_SIO2)
             t_all[k] = o.best_time_days
             cbest[k] = o.c_best
         Pref, used_custom = compute_P_custom(An, pr['x'], pr['Mg'], Tmu, PART_MODEL, SIO2_MELT,
                                              RIM_POS, opts, cm)
         oref = diffusion_core(An, pr['x'], pr['Mg'], Pref, Tmu, R, dur, both_rim=COMPLETE,
                               upwind=UPWIND, sigma_c=ep['SIGMA_MG'], sigma_x=SIGMA_X,
-                              core_bc=CORE_BC)
+                              core_bc=CORE_BC, d_model=D_MODEL, a_sio2=A_SIO2)
         # t_mean/t_std (plain arithmetic) are kept only for CSV compatibility
         # with the MATLAB batch GUI's columns -- they're a poor summary of
         # the right-skewed MC timescale distribution. t_gsd (geometric SD)
@@ -169,6 +174,9 @@ def run_episode(profiles, ep, custom_init=None, label=""):
         print(f"[{label}] {pr['name']:20s} median={t_median:8.1f} d  "
               f"~68% range {t_median/t_gsd:.1f}-{t_median*t_gsd:.1f} d (GSD={t_gsd:.2f})  "
               f"chi2red={oref.best_chi2red:.3f}  custom_init={used_custom}")
+        note = mg_diffusivity_check(D_MODEL, ep['T_MEAN_C'], An, A_SIO2)
+        if note:
+            print(f"         {note}")
     return results
 
 
@@ -181,7 +189,7 @@ def write_csvs(results, ep, prefix):
            "sigma_Mg_wt", "sigma_x_um", "rim_pos", "An_smooth", "complete_BC", "core_BC", "upwind",
            "dMg_rim_wt", "dMg_init_wt", "A_custom", "B_custom", "N", "duration_yr",
            "t_median_d", "t_mean_d", "t_std_d", "t_geomean_d", "t_p2.5_d", "t_p97.5_d", "chi2red",
-           "t_gsd", "bc_influence"]
+           "t_gsd", "bc_influence", "D_model", "aSiO2"]
     with open(summary_path, "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(hdr)
@@ -191,7 +199,7 @@ def write_csvs(results, ep, prefix):
                         ep['DMG_RIM'], ep['DMG_INIT'], ep['A_CUSTOM'], ep['B_CUSTOM'],
                         ep['N'], DURATION_YR, r['t_median'], r['t_mean'], r['t_std'], r['t_geomean'],
                         r['t_p2_5'], r['t_p97_5'], r['oref'].best_chi2red, r['t_gsd'],
-                        r['oref'].bc_influence])
+                        r['oref'].bc_influence, D_MODEL, A_SIO2])
     with open(timescales_path, "w", newline="") as f:
         w = csv.writer(f)
         w.writerow([r['name'] for r in results])

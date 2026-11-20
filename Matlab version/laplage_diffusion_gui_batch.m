@@ -26,6 +26,7 @@ col = struct('dark','#001219','navy','#005F73','sea','#219EBC', ...
              'lightsea','#94D2BD','sun','#FFB703','lightred','#ff7366','red','#AE2012', ...
              'grey','#B0B0B0');
 APP_NAME = laplage_appname();          % single source of truth; see laplage_appname.m
+[DMODEL_KEYS, DMODEL_ITEMS, DMODEL_TIP] = mg_diffusivity_models();   % D_Mg dropdown contents
 
 D = struct('loaded',false,'profiles',[],'np',0,'cur',1,'params',[], ...
            'visited',[],'results',[],'file','','summaryCSV','','rawCSV','');
@@ -44,9 +45,10 @@ H.appName = uilabel(G,'Text',APP_NAME,'FontWeight','bold','FontSize',16,'FontCol
 H.appName.Layout.Row = 1;  H.appName.Layout.Column = [1 2];
 
 cp = uipanel(G,'Title','Controls','FontWeight','bold');  cp.Layout.Column = 1;  cp.Layout.Row = 2;
-cg = uigridlayout(cp,[33 2]);
-cg.RowHeight = {26,17,26,24,17,24, 24,24,24,24,24, 24,34,24,24,24, 26,17,20, 20,20,24,24,24,24,24, 26,26,26,26,26, '1x',34};
+cg = uigridlayout(cp,[35 2]);
+cg.RowHeight = {26,17,26,24,17,24, 24,24,24,24,24, 24,24,24, 34,24,24,24, 26,17,20, 20,20,24,24,24,24,24, 26,26,26,26,26, 64,112};   % status, result: fixed (a '1x' row collapses to 0 once the grid scrolls)
 cg.ColumnWidth = {145,'1x'};  cg.RowSpacing = 3;
+cg.Scrollable = 'on';                  % keeps every control reachable on short screens
 
 H.loadBtn = uibutton(cg,'Text','Load dataset (.xlsx)...','ButtonPushedFcn',@onLoad,'Tag','loadBtn');
 H.loadBtn.Layout.Row = 1;  H.loadBtn.Layout.Column = [1 2];
@@ -80,27 +82,38 @@ H.Tmean   = addNum(cg,11,'T mean (C)',970,@onParam);
 H.Tmean.Tag = 'Tmean';
 H.Tsig    = addNum(cg,12,'T sigma (C)',50,[]);
 
-addLabel(cg,13,1,'rim_pos (nodes)');
+% Mg diffusivity model (see mg_diffusivity.m). aSiO2 is only used by Faak and
+% Audetat; Van Orman et al. (2014) experiments were buffered near aSiO2 = 1.
+addLabel(cg,13,1,'D_Mg model');
+H.Dmodel = uidropdown(cg,'Items',DMODEL_ITEMS,'ItemsData',DMODEL_KEYS, ...
+    'Value','vanorman2014','ValueChangedFcn',@onParam,'Tag','Dmodel', ...
+    'Tooltip',DMODEL_TIP);
+H.Dmodel.Layout.Row = 13;  H.Dmodel.Layout.Column = 2;
+H.aSiO2   = addNum(cg,14,'aSiO2 (for D_Mg)',1,@onParam);
+H.aSiO2.Limits = [0.01 1];  H.aSiO2.Tag = 'aSiO2';
+H.aSiO2.Tooltip = 'Silica activity relative to quartz (1 = quartz-saturated). Used by the Faak and Audetat diffusivity models only.';
+
+addLabel(cg,15,1,'rim_pos (nodes)');
 H.rim = uislider(cg,'Limits',[1 10],'Value',3,'MajorTicks',[1 10],'MajorTickLabels',{'1','10'}, ...
     'ValueChangedFcn',@onRim,'Tag','rim');
-H.rim.Layout.Row = 13;  H.rim.Layout.Column = 2;
+H.rim.Layout.Row = 15;  H.rim.Layout.Column = 2;
 H.rimLbl = uilabel(cg,'Text','rim_pos = 3','FontWeight','bold');
-H.rimLbl.Layout.Row = 14;  H.rimLbl.Layout.Column = 1;
+H.rimLbl.Layout.Row = 16;  H.rimLbl.Layout.Column = 1;
 H.rimEdit = uieditfield(cg,'numeric','Value',3,'Limits',[1 10],'RoundFractionalValues','on', ...
     'ValueChangedFcn',@onRimEdit,'Tag','rimEdit');
-H.rimEdit.Layout.Row = 14;  H.rimEdit.Layout.Column = 2;
+H.rimEdit.Layout.Row = 16;  H.rimEdit.Layout.Column = 2;
 
-H.dMgRim  = addNum(cg,15,'Rim melt offset (wt%)',0,@onParam);
-H.dMgInit = addNum(cg,16,'Interior melt offset (wt%)',0,@onParam);
+H.dMgRim  = addNum(cg,17,'Rim melt offset (wt%)',0,@onParam);
+H.dMgInit = addNum(cg,18,'Interior melt offset (wt%)',0,@onParam);
 
-H.useInitBtn = uibutton(cg,'Text','Use fits as step-2 initial condition','BackgroundColor',[0.90 0.95 0.85], ...
+H.useInitBtn = uibutton(cg,'Text','Use fits as step-2 initial condition','BackgroundColor',[0.90 0.95 0.85],'FontColor',[0 0 0], ...
     'ButtonPushedFcn',@onUseAsInit);
-H.useInitBtn.Layout.Row = 17;  H.useInitBtn.Layout.Column = [1 2];
+H.useInitBtn.Layout.Row = 19;  H.useInitBtn.Layout.Column = [1 2];
 H.customLbl = uilabel(cg,'Text','(no step-2 initial profiles set)','FontAngle','italic');
-H.customLbl.Layout.Row = 18;  H.customLbl.Layout.Column = [1 2];
+H.customLbl.Layout.Row = 20;  H.customLbl.Layout.Column = [1 2];
 H.useCustomInit = uicheckbox(cg,'Text','Use these as the initial condition (step 2)', ...
     'Value',false,'Enable','off','ValueChangedFcn',@onParam);
-H.useCustomInit.Layout.Row = 19;  H.useCustomInit.Layout.Column = [1 2];
+H.useCustomInit.Layout.Row = 21;  H.useCustomInit.Layout.Column = [1 2];
 
 % Boundary conditions. The rim (node 1) is always a Dirichlet melt reservoir;
 % this control selects what happens at the far end of the traverse:
@@ -109,40 +122,40 @@ H.useCustomInit.Layout.Row = 19;  H.useCustomInit.Layout.Column = [1 2];
 %   rimrim -> complete profile, far end is a second rim
 % noflux and fixed bracket the plausible interior behaviour; compare them when
 % the bc_influence diagnostic is large (see diffusion_core).
-addLabel(cg,20,1,'Boundary conditions');
+addLabel(cg,22,1,'Boundary conditions');
 H.bc = uidropdown(cg,'Items',{'Core: no-flux (partial)','Core: fixed at initial (partial)','Rim-to-rim (complete)'}, ...
     'ItemsData',{'noflux','fixed','rimrim'},'Value','noflux','ValueChangedFcn',@onParam);
-H.bc.Layout.Row = 20;  H.bc.Layout.Column = 2;
+H.bc.Layout.Row = 22;  H.bc.Layout.Column = 2;
 H.upwind = uicheckbox(cg,'Text','Upwind advection (vs centered)','Value',false);
-H.upwind.Layout.Row = 21;  H.upwind.Layout.Column = [1 2];
-H.smooth  = addNum(cg,22,'An smooth window',1,@onParam);   % Gaussian window; 1 = none (default)
-H.sigMg   = addNum(cg,23,'Mg sigma (wt%)',0.0020,@onParam); % = sigma_c in the misfit; also sets the plotted error bars
-H.sigx    = addNum(cg,24,'Spatial sigma_x (um)',0,[]);     % 0 = concentration-only RMSD
-H.dur     = addNum(cg,25,'Duration (yr)',10,[]);
-H.N       = addNum(cg,26,'N samples',1000,[]);
+H.upwind.Layout.Row = 23;  H.upwind.Layout.Column = [1 2];
+H.smooth  = addNum(cg,24,'An smooth window',1,@onParam);   % Gaussian window; 1 = none (default)
+H.sigMg   = addNum(cg,25,'Mg sigma (wt%)',0.0020,@onParam); % = sigma_c in the misfit; also sets the plotted error bars
+H.sigx    = addNum(cg,26,'Spatial sigma_x (um)',0,[]);     % 0 = concentration-only RMSD
+H.dur     = addNum(cg,27,'Duration (yr)',10,[]);
+H.N       = addNum(cg,28,'N samples',1000,[]);
 
-H.previewBtn = uibutton(cg,'Text','Quick preview (1 fit)','BackgroundColor',[0.85 0.92 1], ...
+H.previewBtn = uibutton(cg,'Text','Quick preview (1 fit)','BackgroundColor',[0.85 0.92 1],'FontColor',[0 0 0], ...
     'ButtonPushedFcn',@onPreview);
-H.previewBtn.Layout.Row = 27;  H.previewBtn.Layout.Column = [1 2];
-H.mcBtn = uibutton(cg,'Text','Full Monte Carlo (this profile)','BackgroundColor',[0.80 0.90 0.80], ...
+H.previewBtn.Layout.Row = 29;  H.previewBtn.Layout.Column = [1 2];
+H.mcBtn = uibutton(cg,'Text','Full Monte Carlo (this profile)','BackgroundColor',[0.80 0.90 0.80],'FontColor',[0 0 0], ...
     'ButtonPushedFcn',@onFullMC);
-H.mcBtn.Layout.Row = 28;  H.mcBtn.Layout.Column = [1 2];
-H.runAllBtn = uibutton(cg,'Text','Run ALL profiles','BackgroundColor',[0.95 0.85 0.70], ...
+H.mcBtn.Layout.Row = 30;  H.mcBtn.Layout.Column = [1 2];
+H.runAllBtn = uibutton(cg,'Text','Run ALL profiles','BackgroundColor',[0.95 0.85 0.70],'FontColor',[0 0 0], ...
     'ButtonPushedFcn',@onRunAll);
-H.runAllBtn.Layout.Row = 29;  H.runAllBtn.Layout.Column = [1 2];
+H.runAllBtn.Layout.Row = 31;  H.runAllBtn.Layout.Column = [1 2];
 
-H.exportBtn = uibutton(cg,'Text','Export figures (PDF)','BackgroundColor',[0.92 0.90 0.98], ...
+H.exportBtn = uibutton(cg,'Text','Export figures (PDF)','BackgroundColor',[0.92 0.90 0.98],'FontColor',[0 0 0], ...
     'ButtonPushedFcn',@onExport);
-H.exportBtn.Layout.Row = 30;  H.exportBtn.Layout.Column = [1 2];
+H.exportBtn.Layout.Row = 32;  H.exportBtn.Layout.Column = [1 2];
 
-H.saveBtn = uibutton(cg,'Text','Save best-fit profile...','BackgroundColor',[0.90 0.95 0.85], ...
+H.saveBtn = uibutton(cg,'Text','Save best-fit profile...','BackgroundColor',[0.90 0.95 0.85],'FontColor',[0 0 0], ...
     'ButtonPushedFcn',@onSaveProfile);
-H.saveBtn.Layout.Row = 31;  H.saveBtn.Layout.Column = [1 2];
+H.saveBtn.Layout.Row = 33;  H.saveBtn.Layout.Column = [1 2];
 
 H.status = uilabel(cg,'Text','Load a cleaned .xlsx to begin.','WordWrap','on','Tag','status');
-H.status.Layout.Row = 32;  H.status.Layout.Column = [1 2];
+H.status.Layout.Row = 34;  H.status.Layout.Column = [1 2];
 H.result = uilabel(cg,'Text','','WordWrap','on','FontWeight','bold','FontSize',13,'Tag','result');
-H.result.Layout.Row = 33;  H.result.Layout.Column = [1 2];
+H.result.Layout.Row = 35;  H.result.Layout.Column = [1 2];
 
 updateCustomEnable();
 
@@ -259,6 +272,10 @@ setRunEnabled(false);
         % core_BC is optional so that summary CSVs written before the interior
         % boundary option existed still load; missing means the old behaviour.
         hasCoreBC = ismember('core_BC',Tp.Properties.VariableNames);
+        % D_model / aSiO2 are optional too: CSVs written before the diffusivity
+        % dropdown existed were all run with Van Orman et al. (2014).
+        hasDmodel = ismember('D_model',Tp.Properties.VariableNames);
+        hasASiO2  = ismember('aSiO2',Tp.Properties.VariableNames);
         fileNames = lower(strtrim(string(Tp.name)));
         curNames  = lower(strtrim(string({D.profiles.name})));
         nMatched = 0;  unmatched = {};
@@ -280,6 +297,8 @@ setRunEnabled(false);
             p.smooth   = Tp.An_smooth(r);
             p.complete = toLogical(Tp.complete_BC(r));
             if hasCoreBC, p.coreBC = normCoreBC(Tp.core_BC(r)); else, p.coreBC = 'noflux'; end
+            if hasDmodel, p.Dmodel = normDmodel(Tp.D_model(r),DMODEL_KEYS); else, p.Dmodel = 'vanorman2014'; end
+            if hasASiO2 && isfinite(Tp.aSiO2(r)), p.aSiO2 = Tp.aSiO2(r); else, p.aSiO2 = 1; end
             p.upwind   = toLogical(Tp.upwind(r));
             p.sigMg    = Tp.sigma_Mg_wt(r);
             p.sigx     = Tp.sigma_x_um(r);
@@ -313,7 +332,7 @@ setRunEnabled(false);
         Pref = drawPartition();
         if D.results(idx).has
             pr=D.profiles(idx);  An=curAn();  Tmu=H.Tmean.Value+273.15;  dur=H.dur.Value*365*24*3600;
-            oref=diffusion_core(An,pr.x,pr.Mg,Pref,Tmu,R,dur,bcComplete(),H.upwind.Value,H.sigMg.Value,H.sigx.Value,bcCore());
+            oref=diffusion_core(An,pr.x,pr.Mg,Pref,Tmu,R,dur,bcComplete(),H.upwind.Value,H.sigMg.Value,H.sigx.Value,bcCore(),H.Dmodel.Value,H.aSiO2.Value);
             drawDiffusion(Pref,oref,D.results(idx).cbest,D.results(idx).t_all);
             H.result.Text=resultText(D.results(idx).summary);
         else
@@ -336,12 +355,14 @@ setRunEnabled(false);
     function p = defaultParams()
         p=struct('model',1,'Acustom',-34100,'Bcustom',-17400,'SiO2',65, ...
                  'Tmean',970,'Tsig',50,'rim',3,'dMgRim',0,'dMgInit',0, ...
-                 'smooth',1,'complete',false,'coreBC','noflux','upwind',false,'sigMg',0.0020,'sigx',0,'dur',10,'N',1000);
+                 'smooth',1,'complete',false,'coreBC','noflux','upwind',false,'sigMg',0.0020,'sigx',0,'dur',10,'N',1000, ...
+                 'Dmodel','vanorman2014','aSiO2',1);
     end
     function saveControls(idx)
         p=D.params(idx);
         p.model=H.model.Value; p.Acustom=H.Acustom.Value; p.Bcustom=H.Bcustom.Value;
         p.SiO2=H.SiO2.Value; p.Tmean=H.Tmean.Value; p.Tsig=H.Tsig.Value;
+        p.Dmodel=H.Dmodel.Value; p.aSiO2=H.aSiO2.Value;
         p.rim=round(H.rim.Value); p.dMgRim=H.dMgRim.Value; p.dMgInit=H.dMgInit.Value;
         p.smooth=H.smooth.Value; p.complete=bcComplete(); p.coreBC=bcCore(); p.upwind=H.upwind.Value;
         p.sigMg=H.sigMg.Value; p.sigx=H.sigx.Value; p.dur=H.dur.Value; p.N=H.N.Value;
@@ -351,6 +372,7 @@ setRunEnabled(false);
         p=D.params(idx);
         H.model.Value=p.model; H.Acustom.Value=p.Acustom; H.Bcustom.Value=p.Bcustom;
         H.SiO2.Value=p.SiO2; H.Tmean.Value=p.Tmean; H.Tsig.Value=p.Tsig;
+        H.Dmodel.Value=p.Dmodel; H.aSiO2.Value=p.aSiO2;
         H.dMgRim.Value=p.dMgRim; H.dMgInit.Value=p.dMgInit;
         H.smooth.Value=p.smooth; H.upwind.Value=p.upwind;
         if p.complete, H.bc.Value='rimrim'; else, H.bc.Value=p.coreBC; end
@@ -571,10 +593,12 @@ setRunEnabled(false);
         saveControls(D.cur);
         pr=D.profiles(D.cur);  An=curAn();  T=H.Tmean.Value+273.15;  dur=H.dur.Value*365*24*3600;
         P=drawPartition();
-        o=diffusion_core(An,pr.x,pr.Mg,P,T,R,dur,bcComplete(),H.upwind.Value,H.sigMg.Value,H.sigx.Value,bcCore());
+        o=diffusion_core(An,pr.x,pr.Mg,P,T,R,dur,bcComplete(),H.upwind.Value,H.sigMg.Value,H.sigx.Value,bcCore(),H.Dmodel.Value,H.aSiO2.Value);
         drawDiffusion(P,o,[],[]);
-        H.result.Text=sprintf('Preview: %.0f d (%.2f yr) | %s', ...
-            o.best_time_days,o.best_time_days/365,fitText(o));
+        H.result.Text=sprintf('Preview: %.0f d (%.2f yr) | %s\n%s', ...
+            o.best_time_days,o.best_time_days/365,fitText(o), ...
+            dmodelText(H.Dmodel.Value,H.aSiO2.Value, ...
+                       mg_diffusivity_check(H.Dmodel.Value,H.Tmean.Value,An,H.aSiO2.Value)));
         tg.SelectedTab=tabD;
     end
 
@@ -641,7 +665,7 @@ setRunEnabled(false);
                     'complete',pp.complete);
         An=smoothAn(pr.An_raw,pp.smooth);
         Pref=computeP(An,pr.x,pr.Mg,Tmu,pm,SiO2,rim,opts,pr.customMg,H.useCustomInit.Value);
-        oref=diffusion_core(An,pr.x,pr.Mg,Pref,Tmu,R,dur,pp.complete,pp.upwind,pp.sigMg,pp.sigx,pp.coreBC);
+        oref=diffusion_core(An,pr.x,pr.Mg,Pref,Tmu,R,dur,pp.complete,pp.upwind,pp.sigMg,pp.sigx,pp.coreBC,pp.Dmodel,pp.aSiO2);
     end
 
     % core per-profile Monte Carlo; stores results in D.results(idx)
@@ -660,7 +684,7 @@ setRunEnabled(false);
             if ~isempty(dlg) && dlg.CancelRequested, t_all=t_all(1:max(k-1,1)); cbest=cbest(1:max(k-1,1),:); break; end
             Mg=pr.Mg+randn(nodes,1).*sigMg;
             P=computeP(An,pr.x,Mg,Td(k),pm,SiO2,rim,opts,pr.customMg,useCustom);
-            o=diffusion_core(An,pr.x,Mg,P,Td(k),R,dur,pp.complete,pp.upwind,pp.sigMg,pp.sigx,pp.coreBC);
+            o=diffusion_core(An,pr.x,Mg,P,Td(k),R,dur,pp.complete,pp.upwind,pp.sigMg,pp.sigx,pp.coreBC,pp.Dmodel,pp.aSiO2);
             t_all(k)=o.best_time_days;  cbest(k,:)=o.c_best(:)';
             if ~isempty(dlg) && (mod(k,25)==0 || k==N)
                 dlg.Value=k/N;  dlg.Message=sprintf('Sample %d of %d',k,N);
@@ -680,12 +704,14 @@ setRunEnabled(false);
         tl=log(t_all);
         s=struct('profile',pr.num,'name',pr.name,'model',pm,'SiO2',SiO2, ...
                  'Tmean',pp.Tmean,'Tsig',Tsig,'sigMg',sigMg,'sigx',pp.sigx,'rim',rim,'smooth',pp.smooth,'complete',pp.complete,'coreBC',pp.coreBC,'upwind',pp.upwind, ...
+                 'Dmodel',pp.Dmodel,'aSiO2',pp.aSiO2, ...
                  'dMgRim',pp.dMgRim,'dMgInit',pp.dMgInit,'Acustom',pp.Acustom,'Bcustom',pp.Bcustom, ...
                  'N',numel(t_all),'dur',pp.dur, ...
                  't_median',median(t_all),'t_mean',mean(t_all),'t_std',std(t_all), ...
                  't_geomean',exp(mean(tl)),'t_gsd',exp(std(tl)), ...
                  't_p2_5',prctile(t_all,2.5),'t_p97_5',prctile(t_all,97.5), ...
-                 'chi2red',oref.best_chi2red,'rmsd',oref.best_rmsd,'bc_influence',oref.bc_influence);
+                 'chi2red',oref.best_chi2red,'rmsd',oref.best_rmsd,'bc_influence',oref.bc_influence, ...
+                 'Dnote',mg_diffusivity_check(pp.Dmodel,pp.Tmean,An,pp.aSiO2));
         D.results(idx).has=true;  D.results(idx).name=pr.name;
         D.results(idx).t_all=t_all;  D.results(idx).cbest=cbest;  D.results(idx).summary=s;
         if doDraw
@@ -702,13 +728,15 @@ setRunEnabled(false);
         % --- summary (one row per profile) ---
         hdr={'profile','name','part_model','SiO2_wt','T_mean_C','T_sigma_K', ...
              'sigma_Mg_wt','sigma_x_um','rim_pos','An_smooth','complete_BC','core_BC','upwind','dMg_rim_wt','dMg_init_wt','A_custom','B_custom', ...
-             'N','duration_yr','t_median_d','t_mean_d','t_std_d','t_geomean_d','t_p2.5_d','t_p97.5_d','chi2red','t_gsd','bc_influence'};
+             'N','duration_yr','t_median_d','t_mean_d','t_std_d','t_geomean_d','t_p2.5_d','t_p97.5_d','chi2red','t_gsd','bc_influence', ...
+             'D_model','aSiO2'};
         S=cell(numel(idx),numel(hdr));
         for r=1:numel(idx)
             s=D.results(idx(r)).summary;
             S(r,:)={s.profile,s.name,s.model,s.SiO2,s.Tmean,s.Tsig,s.sigMg,s.sigx,s.rim,s.smooth,s.complete,s.coreBC,s.upwind, ...
                     s.dMgRim,s.dMgInit,s.Acustom,s.Bcustom,s.N,s.dur, ...
-                    s.t_median,s.t_mean,s.t_std,s.t_geomean,s.t_p2_5,s.t_p97_5,s.chi2red,s.t_gsd,s.bc_influence};
+                    s.t_median,s.t_mean,s.t_std,s.t_geomean,s.t_p2_5,s.t_p97_5,s.chi2red,s.t_gsd,s.bc_influence, ...
+                    s.Dmodel,s.aSiO2};
         end
         try
             writecell([hdr;S],D.summaryCSV);
@@ -824,6 +852,7 @@ setRunEnabled(false);
     function updateCustomEnable()
         s=matlab.lang.OnOffSwitchState(H.model.Value==3);
         H.Acustom.Enable=s;  H.Bcustom.Enable=s;
+        H.aSiO2.Enable=matlab.lang.OnOffSwitchState(~strcmp(H.Dmodel.Value,'vanorman2014'));
     end
     function txt=resultText(s)
         % median + geometric SD range, not plain mean+-std, which is a poor
@@ -843,6 +872,15 @@ setRunEnabled(false);
                 txt=sprintf('%s | interior BC influence %.1f%%',txt,100*s.bc_influence);
             end
         end
+        if isfield(s,'Dmodel')
+            txt=sprintf('%s\n%s',txt,dmodelText(s.Dmodel,s.aSiO2,s.Dnote));
+        end
+    end
+    % one-line description of the diffusivity used, plus any range warning
+    function txt=dmodelText(key,a,note)
+        txt=['D_Mg: ' DMODEL_ITEMS{strcmp(DMODEL_KEYS,key)}];
+        if ~strcmp(key,'vanorman2014'), txt=sprintf('%s, aSiO2 = %.2f',txt,a); end
+        if ~isempty(note), txt=sprintf('%s\n%s',txt,note); end
     end
     function setRunEnabled(tf)
         s=matlab.lang.OnOffSwitchState(tf);
@@ -876,6 +914,14 @@ function s=normCoreBC(v)
     if iscell(v), v = v{1}; end
     s = char(lower(strtrim(string(v))));
     if ~strcmp(s,'fixed'), s = 'noflux'; end
+end
+
+function s=normDmodel(v,keys)
+% Coerces a readtable cell value to a valid diffusivity-model key; anything
+% unrecognised falls back to the default Van Orman et al. (2014).
+    if iscell(v), v = v{1}; end
+    s = char(lower(strtrim(string(v))));
+    if ~any(strcmp(s,keys)), s = 'vanorman2014'; end
 end
 
 function tf=toLogical(v)

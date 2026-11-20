@@ -90,19 +90,30 @@ stick until you change them yourself.
 2. **SiO2 melt (wt%)** — default 65. Used by Mutch and Dohmen & Blundy.
 3. **T mean (C)** / **T sigma (C)** — default 970 / 50. The mean temperature and its
    Monte-Carlo spread — every MC sample draws its own T from this normal distribution.
-4. **rim_pos (nodes)** — slider; how many rim nodes define the initial melt "step,"
+4. **D_Mg model** / **aSiO2 (for D_Mg)** — the Mg diffusivity law. *Van Orman 2014* is
+   the default (depends on An and T; calibrated An23–93, 800–1150 °C, in experiments
+   buffered near aSiO2 = 1). *Faak 2013* depends on T and aSiO2 but not An (calibrated
+   An51–68, 1100–1200 °C, aSiO2 ≈ 0.62–1). *Audétat 2026* is a joint fit to both data
+   sets and depends on An, T and aSiO2. **aSiO2** is the silica activity relative to
+   quartz (1 = quartz-saturated) and is greyed out for Van Orman. The result line names
+   the model used and warns when T, the profile's An range or aSiO2 lies outside that
+   model's experimental calibration (values are never clamped).
+   Both values are remembered per profile and written to the summary CSV (`D_model`,
+   `aSiO2` columns); summary CSVs from earlier versions, which lack these columns, load
+   as Van Orman.
+5. **rim_pos (nodes)** — slider; how many rim nodes define the initial melt "step,"
    reconstructed from the data (see the top-right Partitioning panel). Range adapts to
    the current profile's node count. Below the slider, a numeric entry box next to the
    live `rim_pos = N` readout lets you type an exact node number directly — useful when
    a profile has hundreds of nodes and fine slider control is impractical.
-5. **Rim melt offset (wt%)** / **Interior melt offset (wt%)** — default 0 / 0. Unlike
+6. **Rim melt offset (wt%)** / **Interior melt offset (wt%)** — default 0 / 0. Unlike
    the forward tool, this fitting GUI derives its rim/interior melt equilibrium values
    *from the EPMA data itself* — these two fields are manual **offsets** added on top
    of that data-derived value, for cases where you have independent reason to think
    the true melt composition differs slightly from what the rim/interior data implies.
-6. **Use fits as step-2 initial condition** / **Use these as the initial condition
+7. **Use fits as step-2 initial condition** / **Use these as the initial condition
    (step 2)** — see §8 (multi-episode workflow) — skip on a first run.
-7. **Boundary conditions** — a dropdown with three options. The rim (first node) is
+8. **Boundary conditions** — a dropdown with three options. The rim (first node) is
    always a Dirichlet melt reservoir; this sets what happens at the *far* end of the
    traverse.
    - *Core: no-flux (partial)* — the default. A Neumann boundary: the crystal beyond
@@ -118,18 +129,18 @@ stick until you change them yourself.
    *unlimited* exchange with the unmeasured part of the crystal, so they bracket the
    plausible range. See the **interior BC influence** diagnostic in §7 for when the
    choice actually matters.
-8. **Upwind advection (vs centered)** — off by default (centered). Tick if a sharp An
+9. **Upwind advection (vs centered)** — off by default (centered). Tick if a sharp An
    step makes the centered scheme oscillate.
-9. **An smooth window** — default 1 (no smoothing). Gaussian smoothing on the raw An
-   profile; avoid across a sharp Mutch-model transition.
-10. **Mg sigma (wt%)** — default 0.0020. The analytical Mg uncertainty: sets both the
+10. **An smooth window** — default 1 (no smoothing). Gaussian smoothing on the raw An
+    profile; avoid across a sharp Mutch-model transition.
+11. **Mg sigma (wt%)** — default 0.0020. The analytical Mg uncertainty: sets both the
     MC noise added to Mg at each sample, and (with sigma_x below) the fit's misfit
     metric.
-11. **Spatial sigma_x (um)** — default 0. Positional uncertainty. If > 0, the misfit
+12. **Spatial sigma_x (um)** — default 0. Positional uncertainty. If > 0, the misfit
     becomes the effective-variance reduced chi-square (down-weights steep gradients by
     the amount sigma_x justifies) instead of plain RMSD.
-12. **Duration (yr)** — default 10. Maximum trial time the fit searches over.
-13. **N samples** — default 1000. Number of Monte Carlo realizations for **Full Monte
+13. **Duration (yr)** — default 10. Maximum trial time the fit searches over.
+14. **N samples** — default 1000. Number of Monte Carlo realizations for **Full Monte
     Carlo** / **Run ALL profiles**.
 
 Changing any parameter (except the MC-only ones: T sigma, Mg sigma, sigma_x, duration,
