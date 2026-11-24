@@ -429,7 +429,9 @@ setRunEnabled(false);
         padY(H.axP1);
 
         cla(H.axP3); hold(H.axP3,'on');
-        plot(H.axP3,pr.x,P.C_Mg_liq_obs,'o','MarkerFaceColor',col.sun,'MarkerEdgeColor',col.dark,'MarkerSize',5);
+        expqP = P.C_Mg_plg_new ./ P.C_Mg_liq_eq_rim;        % = K_Mg; sigma_u = sigma_Mg / K
+        errorbar(H.axP3,pr.x,P.C_Mg_liq_obs,effSigma(pr.MgSig,H.sigMg.Value)./expqP,'o', ...
+            'MarkerFaceColor',col.sun,'MarkerEdgeColor',col.dark,'MarkerSize',5,'Color',col.dark);
         plot(H.axP3,pr.x,P.C_Mg_liq_initial,'-','LineWidth',1.6,'Color',col.dark);
         plot(H.axP3,pr.x,P.C_Mg_liq_eq,'-','LineWidth',1.4,'Color',col.lightsea);
         xline(H.axP3,pr.x(P.rim_pos),'--','Color',col.red,'LineWidth',1.2,'Label','rim step');
@@ -542,7 +544,9 @@ setRunEnabled(false);
         hEqU   = plot(H.axDu,pr.x,P.C_Mg_liq_eq,'-','LineWidth',1.4,'Color',col.lightsea);
         hTmaxU = plot(H.axDu,pr.x,o.c_final./expq,'-','LineWidth',1.4,'Color',col.grey);
         hBestU = plot(H.axDu,pr.x,o.c_best./expq,'-','LineWidth',1.8,'Color',col.lightred);
-        hDataU = plot(H.axDu,pr.x,P.C_Mg_liq_obs,'o','MarkerFaceColor',col.sun,'MarkerEdgeColor',col.dark,'MarkerSize',5);
+        % error bars mapped into fictive-melt space: sigma_u = sigma_Mg / K
+        hDataU = errorbar(H.axDu,pr.x,P.C_Mg_liq_obs,effSigma(pr.MgSig,H.sigMg.Value)./expq,'o', ...
+            'MarkerFaceColor',col.sun,'MarkerEdgeColor',col.dark,'MarkerSize',5,'Color',col.dark);
         hold(H.axDu,'off');
         xlabel(H.axDu,'x (um)'); ylabel(H.axDu,'Fictive melt Mg (wt.%)');
         lhU = gobjects(1,5);  lhU(1)=hInitU; lhU(2)=hEqU; lhU(3)=hTmaxU; lhU(4)=hBestU; lhU(5)=hDataU;
