@@ -37,7 +37,7 @@ The **D_Mg model** dropdown selects the Mg-in-plagioclase diffusivity law
 | Option | Expression (m²/s) | Experimental calibration |
 | --- | --- | --- |
 | Van Orman 2014 (default) | ln D = −6.06 − 7.96 X<sub>An</sub> − 287 kJ mol⁻¹ / RT | An23–93, 800–1150 °C, a<sub>SiO2</sub> ≈ 1 |
-| Faak 2013 | D = 2.2×10⁻³ exp(−355.1 kJ mol⁻¹ / RT) a<sub>SiO2</sub><sup>2.6</sup> | An51–68, 1100–1200 °C, a<sub>SiO2</sub> ≈ 0.62–1; no An dependence |
+| Faak 2013 | D = 2.2×10⁻³ exp(−355.1 kJ mol⁻¹ / RT) a<sub>SiO2</sub><sup>2.6</sup> | An51–68, 1100–1200 °C, a<sub>SiO2</sub> ≈ 0.55–1; no An dependence |
 | Audétat 2026 | log D = −2.99 X<sub>An</sub> − 4.03 − 262.9 kJ mol⁻¹ / (2.303 RT) − 1.87 (1 − a<sub>SiO2</sub>) | joint fit to both data sets |
 
 a<sub>SiO2</sub> is the silica activity relative to quartz, entered next to the

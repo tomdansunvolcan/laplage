@@ -108,7 +108,7 @@ All of these live in the Controls panel, in order top to bottom:
 5. **D_Mg model** / **aSiO2 (for D_Mg)** — the Mg diffusivity law. *Van Orman 2014* is
    the default (depends on An and T; calibrated An23–93, 800–1150 °C, in experiments
    buffered near aSiO2 = 1). *Faak 2013* depends on T and aSiO2 but not An (calibrated
-   An51–68, 1100–1200 °C, aSiO2 ≈ 0.62–1). *Audétat 2026* is a joint fit to both data
+   An51–68, 1100–1200 °C, aSiO2 ≈ 0.55–1). *Audétat 2026* is a joint fit to both data
    sets and depends on An, T and aSiO2. **aSiO2** is the silica activity relative to
    quartz (1 = quartz-saturated) and is greyed out for Van Orman. The result line names
    the model used and warns when T, the profile's An range or aSiO2 lies outside that

@@ -52,8 +52,8 @@ D_MODELS = {
 # experimental calibration ranges: (T_C range, An mol% range, aSiO2 range or None)
 D_MODEL_RANGES = {
     "vanorman2014": ((800, 1150), (23, 93), None),
-    "faak2013": ((1100, 1200), (51, 68), (0.62, 1.0)),
-    "audetat2026": ((800, 1200), (23, 93), (0.62, 1.0)),
+    "faak2013": ((1100, 1200), (51, 68), (0.55, 1.0)),
+    "audetat2026": ((800, 1200), (23, 93), (0.55, 1.0)),
 }
 
 
