@@ -45,8 +45,8 @@ H.appName = uilabel(G,'Text',APP_NAME,'FontWeight','bold','FontSize',16,'FontCol
 H.appName.Layout.Row = 1;  H.appName.Layout.Column = [1 2];
 
 cp = uipanel(G,'Title','Controls','FontWeight','bold');  cp.Layout.Column = 1;  cp.Layout.Row = 2;
-cg = uigridlayout(cp,[35 2]);
-cg.RowHeight = {26,17,26,24,17,24, 24,24,24,24,24, 24,24,24, 34,24,24,24, 26,17,20, 20,20,24,24,24,24,24, 26,26,26,26,26, 64,112};   % status, result: fixed (a '1x' row collapses to 0 once the grid scrolls)
+cg = uigridlayout(cp,[36 2]);
+cg.RowHeight = {26,17,26,24,17,24, 24,24,24,24,24, 24,24,24, 34,24,24,24, 50, 26,17,20, 20,20,24,24,24,24,24, 26,26,26,26,26, 64,112};   % status, result: fixed (a '1x' row collapses to 0 once the grid scrolls)
 cg.ColumnWidth = {145,'1x'};  cg.RowSpacing = 3;
 cg.Scrollable = 'on';                  % keeps every control reachable on short screens
 
@@ -105,15 +105,21 @@ H.rimEdit.Layout.Row = 16;  H.rimEdit.Layout.Column = 2;
 
 H.dMgRim  = addNum(cg,17,'Rim melt offset (wt%)',0,@onParam);
 H.dMgInit = addNum(cg,18,'Interior melt offset (wt%)',0,@onParam);
+% read-only readout of the rim/interior fictive melt actually used (base value
+% from the data + the offset above), so an exact value can be targeted by
+% setting offset = target - base. Updated by drawPartition.
+H.meltLbl = uilabel(cg,'Text','','FontSize',11,'FontColor',col.dark,'WordWrap','on', ...
+    'Tooltip','Fictive melt Mg used for the rim and the initial interior: base value from the data + offset. To target an exact value, set offset = target - base.');
+H.meltLbl.Layout.Row = 19;  H.meltLbl.Layout.Column = [1 2];
 
 H.useInitBtn = uibutton(cg,'Text','Use fits as step-2 initial condition','BackgroundColor',[0.90 0.95 0.85],'FontColor',[0 0 0], ...
     'ButtonPushedFcn',@onUseAsInit);
-H.useInitBtn.Layout.Row = 19;  H.useInitBtn.Layout.Column = [1 2];
+H.useInitBtn.Layout.Row = 20;  H.useInitBtn.Layout.Column = [1 2];
 H.customLbl = uilabel(cg,'Text','(no step-2 initial profiles set)','FontAngle','italic');
-H.customLbl.Layout.Row = 20;  H.customLbl.Layout.Column = [1 2];
+H.customLbl.Layout.Row = 21;  H.customLbl.Layout.Column = [1 2];
 H.useCustomInit = uicheckbox(cg,'Text','Use these as the initial condition (step 2)', ...
     'Value',false,'Enable','off','ValueChangedFcn',@onParam);
-H.useCustomInit.Layout.Row = 21;  H.useCustomInit.Layout.Column = [1 2];
+H.useCustomInit.Layout.Row = 22;  H.useCustomInit.Layout.Column = [1 2];
 
 % Boundary conditions. The rim (node 1) is always a Dirichlet melt reservoir;
 % this control selects what happens at the far end of the traverse:
@@ -122,40 +128,40 @@ H.useCustomInit.Layout.Row = 21;  H.useCustomInit.Layout.Column = [1 2];
 %   rimrim -> complete profile, far end is a second rim
 % noflux and fixed bracket the plausible interior behaviour; compare them when
 % the bc_influence diagnostic is large (see diffusion_core).
-addLabel(cg,22,1,'Boundary conditions');
+addLabel(cg,23,1,'Boundary conditions');
 H.bc = uidropdown(cg,'Items',{'Core: no-flux (partial)','Core: fixed at initial (partial)','Rim-to-rim (complete)'}, ...
     'ItemsData',{'noflux','fixed','rimrim'},'Value','noflux','ValueChangedFcn',@onParam);
-H.bc.Layout.Row = 22;  H.bc.Layout.Column = 2;
+H.bc.Layout.Row = 23;  H.bc.Layout.Column = 2;
 H.upwind = uicheckbox(cg,'Text','Upwind advection (vs centered)','Value',false);
-H.upwind.Layout.Row = 23;  H.upwind.Layout.Column = [1 2];
-H.smooth  = addNum(cg,24,'An smooth window',1,@onParam);   % Gaussian window; 1 = none (default)
-H.sigMg   = addNum(cg,25,'Mg sigma (wt%)',0.0020,@onParam); % = sigma_c in the misfit; also sets the plotted error bars
-H.sigx    = addNum(cg,26,'Spatial sigma_x (um)',0,[]);     % 0 = concentration-only RMSD
-H.dur     = addNum(cg,27,'Duration (yr)',10,[]);
-H.N       = addNum(cg,28,'N samples',1000,[]);
+H.upwind.Layout.Row = 24;  H.upwind.Layout.Column = [1 2];
+H.smooth  = addNum(cg,25,'An smooth window',1,@onParam);   % Gaussian window; 1 = none (default)
+H.sigMg   = addNum(cg,26,'Mg sigma (wt%)',0.0020,@onParam); % = sigma_c in the misfit; also sets the plotted error bars
+H.sigx    = addNum(cg,27,'Spatial sigma_x (um)',0,[]);     % 0 = concentration-only RMSD
+H.dur     = addNum(cg,28,'Duration (yr)',10,[]);
+H.N       = addNum(cg,29,'N samples',1000,[]);
 
 H.previewBtn = uibutton(cg,'Text','Quick preview (1 fit)','BackgroundColor',[0.85 0.92 1],'FontColor',[0 0 0], ...
     'ButtonPushedFcn',@onPreview);
-H.previewBtn.Layout.Row = 29;  H.previewBtn.Layout.Column = [1 2];
+H.previewBtn.Layout.Row = 30;  H.previewBtn.Layout.Column = [1 2];
 H.mcBtn = uibutton(cg,'Text','Full Monte Carlo (this profile)','BackgroundColor',[0.80 0.90 0.80],'FontColor',[0 0 0], ...
     'ButtonPushedFcn',@onFullMC);
-H.mcBtn.Layout.Row = 30;  H.mcBtn.Layout.Column = [1 2];
+H.mcBtn.Layout.Row = 31;  H.mcBtn.Layout.Column = [1 2];
 H.runAllBtn = uibutton(cg,'Text','Run ALL profiles','BackgroundColor',[0.95 0.85 0.70],'FontColor',[0 0 0], ...
     'ButtonPushedFcn',@onRunAll);
-H.runAllBtn.Layout.Row = 31;  H.runAllBtn.Layout.Column = [1 2];
+H.runAllBtn.Layout.Row = 32;  H.runAllBtn.Layout.Column = [1 2];
 
 H.exportBtn = uibutton(cg,'Text','Export figures (PDF)','BackgroundColor',[0.92 0.90 0.98],'FontColor',[0 0 0], ...
     'ButtonPushedFcn',@onExport);
-H.exportBtn.Layout.Row = 32;  H.exportBtn.Layout.Column = [1 2];
+H.exportBtn.Layout.Row = 33;  H.exportBtn.Layout.Column = [1 2];
 
 H.saveBtn = uibutton(cg,'Text','Save best-fit profile...','BackgroundColor',[0.90 0.95 0.85],'FontColor',[0 0 0], ...
     'ButtonPushedFcn',@onSaveProfile);
-H.saveBtn.Layout.Row = 33;  H.saveBtn.Layout.Column = [1 2];
+H.saveBtn.Layout.Row = 34;  H.saveBtn.Layout.Column = [1 2];
 
 H.status = uilabel(cg,'Text','Load a cleaned .xlsx to begin.','WordWrap','on','Tag','status');
-H.status.Layout.Row = 34;  H.status.Layout.Column = [1 2];
+H.status.Layout.Row = 35;  H.status.Layout.Column = [1 2];
 H.result = uilabel(cg,'Text','','WordWrap','on','FontWeight','bold','FontSize',13,'Tag','result');
-H.result.Layout.Row = 35;  H.result.Layout.Column = [1 2];
+H.result.Layout.Row = 36;  H.result.Layout.Column = [1 2];
 
 updateCustomEnable();
 
@@ -407,11 +413,25 @@ setRunEnabled(false);
         if D.loaded, drawPartition(); end
     end
 
+    function showMeltValues(P)
+    % rim and interior fictive melt as used, split into base (from data) + offset
+        uRim = P.C_Mg_liq_eq_rim;  dR = H.dMgRim.Value;
+        s = {sprintf('Rim melt: %.4f wt%%  (%.4f %+.4f)',uRim,uRim-dR,dR)};
+        if isfield(P,'customInit') && P.customInit
+            s{end+1} = 'Interior melt: loaded step-2 profile (offset unused)';
+        else
+            uInt = P.C_Mg_liq_initial(min(P.rim_pos+1,numel(P.C_Mg_liq_initial)));  dI = H.dMgInit.Value;
+            s{end+1} = sprintf('Interior melt: %.4f wt%%  (%.4f %+.4f)',uInt,uInt-dI,dI);
+        end
+        s{end+1} = sprintf('Rim plag (eq. with rim melt): %.4f wt%%',P.C_Mg_plg_new(1));
+        H.meltLbl.Text = s;
+    end
     function P = drawPartition()
         pr=D.profiles(D.cur);  An=curAn();
         T=H.Tmean.Value+273.15;
         P=computeP(An,pr.x,pr.Mg,T,H.model.Value,H.SiO2.Value,H.rim.Value,getOpts(), ...
                    pr.customMg,H.useCustomInit.Value);
+        showMeltValues(P);
 
         % dense An grid so the partitioning law plots as a clean curve (the
         % profile's own An values are unordered, so joining them zigzags)
