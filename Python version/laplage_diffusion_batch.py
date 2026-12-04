@@ -33,7 +33,7 @@ import numpy as np
 import pandas as pd
 
 from laplage_diffusion import (compute_partitioning, diffusion_core, mg_diffusivity_check,
-                               smooth_an)
+                               read_profile_table, smooth_an)
 
 # ============================ PARAMETERS ====================================
 DATA_XLSX = Path(__file__).parent / ".." / "Tests Lubbers 2024" / "Lubbers_plag_profiles_clean.xlsx"
@@ -74,7 +74,7 @@ def load_profiles(xlsx_path):
     """Group a cleaned spreadsheet into per-profile records, mirroring
     laplage_diffusion_gui_batch.m's onLoad (positional columns, ppm -> wt%,
     name derived by stripping a trailing '-spotN' suffix)."""
-    df = pd.read_excel(xlsx_path, header=0)
+    df = read_profile_table(xlsx_path)        # header row optional, as in MATLAB
     spot = df.iloc[:, 0].astype(str)
     pnum = df.iloc[:, 1]
     Mg_ppm = df.iloc[:, 2].to_numpy(float)

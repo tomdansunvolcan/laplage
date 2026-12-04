@@ -519,6 +519,35 @@ def diffusion_forward(An, x, P: PartitioningResult, T_new, R=R_GAS,
                          dt=dt, DMg=DMg, V=V)
 
 
+def read_profile_table(path):
+    """Read a cleaned profile spreadsheet (.xlsx/.xls/.csv) with or without a
+    header row, like MATLAB's readtable in the GUIs.
+
+    Columns are positional (spot, profile, Mg, x, An[, Mg sigma]). The first
+    row is treated as a header only if its Mg, x and An cells are not all
+    numeric. Reading with pandas' default header=0 would otherwise silently
+    consume the first data row -- the rim spot of the first profile -- in a
+    header-less file.
+    """
+    import pandas as pd
+    from pathlib import Path
+    p = Path(path)
+    read = pd.read_csv if p.suffix.lower() == ".csv" else pd.read_excel
+    T = read(p, header=None)
+    first = pd.to_numeric(T.iloc[0, 2:5], errors="coerce") if T.shape[1] >= 5 else None
+    if first is not None and first.notna().all():
+        T.columns = [f"col{k + 1}" for k in range(T.shape[1])]    # no header row
+        return T
+    T.columns = [str(c) for c in T.iloc[0]]
+    T = T.iloc[1:].reset_index(drop=True)
+    # restore numeric dtypes lost by reading the header row as data
+    for c in T.columns[1:]:
+        conv = pd.to_numeric(T[c], errors="coerce")
+        if conv.notna().sum() >= T[c].notna().sum():
+            T[c] = conv
+    return T
+
+
 def smooth_an(An_raw, window):
     """Gaussian smoothing of the An profile (MATLAB smoothdata 'gaussian' equivalent).
 
