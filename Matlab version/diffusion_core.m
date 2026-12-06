@@ -14,7 +14,9 @@ function out = diffusion_core(An, x, Mg_target, P, T_new, R, duration_s, bothRim
 %   inversion is handled gracefully. For constant-slope models (Bindeman /
 %   custom / Dohmen) q is smooth and this reduces to the previous scheme.
 %
-%   In : An smoothed (mol%), x (um), Mg_target (wt%, the EPMA profile to match),
+%   In : An smoothed (mol%), x (um; spots may be unevenly spaced, the solver
+%        uses the true positions, see nonuniform_fd),
+%        Mg_target (wt%, the EPMA profile to match),
 %        P from compute_partitioning, T_new (K), R, duration_s (seconds),
 %        bothRim (optional logical, default false): if true the profile is
 %        treated as rim-to-rim (complete) -- both ends are Dirichlet melt
@@ -74,22 +76,27 @@ DMg = mg_diffusivity(XAn, T_new, Dmodel, aSiO2, R);
 q    = P.RTlnKMg_new./(R.*T_new);
 expq = exp(q);
 
-dx = mean(gradient(x));
+% finite-difference weights on the true (possibly uneven) node positions
+G = nonuniform_fd(x);
+I = (2:nodes-1)';                          % interior nodes
 
 % --- static advection velocity V = dD/dx + D*dq/dx (centered interior, ---
 %     one-sided ends), kept in the _difx labeling ------------------------
 D_difx = zeros(nodes,1);   q_difx = zeros(nodes,1);
-D_difx(2:nodes-1) = (DMg(3:nodes) - DMg(1:nodes-2))./(2.*dx);
-q_difx(2:nodes-1) = (q(3:nodes)   - q(1:nodes-2))  ./(2.*dx);
-D_difx(1)     = (DMg(2)-DMg(1))./dx;       q_difx(1)     = (q(2)-q(1))./dx;
-D_difx(nodes) = (DMg(nodes)-DMg(nodes-1))./dx; q_difx(nodes) = (q(nodes)-q(nodes-1))./dx;
+D_difx(I) = G.bm.*DMg(I-1) + G.b0.*DMg(I) + G.bp.*DMg(I+1);
+q_difx(I) = G.bm.*q(I-1)   + G.b0.*q(I)   + G.bp.*q(I+1);
+D_difx(1)     = (DMg(2)-DMg(1))./G.h_first;  q_difx(1)     = (q(2)-q(1))./G.h_first;
+D_difx(nodes) = (DMg(nodes)-DMg(nodes-1))./G.h_last;
+q_difx(nodes) = (q(nodes)-q(nodes-1))./G.h_last;
 V = D_difx + DMg.*q_difx;
 
-% explicit stability: diffusion limit, plus advection CFL when V is large
-dt_diff = min((0.45.*dx.^2)./DMg);
-dt_adv  = 0.9.*dx./max(abs(V));            % Inf when V==0 (no An gradient)
+% explicit stability: diffusion limit, plus advection CFL when V is large,
+% both set by the smallest local spacing
+dt_diff = min((0.45.*G.hloc.^2)./DMg);
+dt_adv  = min(0.9.*G.hloc./abs(V));        % Inf when V==0 (no An gradient)
 dt      = min(dt_diff, dt_adv);
 timesteps = ceil(duration_s/dt);
+upw_fwd = V(I) >= 0;                       % upwind direction (used if upwind)
 
 % work in apparent-melt space: u = C/exp(q)
 u_init = P.C_Mg_plg_old./expq;         % initial condition (= C_Mg_liq_initial)
@@ -109,20 +116,15 @@ min_idx      = 1;
 for j = 1:timesteps
     u_old = u_new;
 
-    for i = 2:(nodes-1)
-        u_old_dif2x = (u_old(i+1) - 2.*u_old(i) + u_old(i-1))./(dx.^2);
-        if upwind                                             % toggle (default false)
-            if V(i) >= 0                                       %
-                u_old_difx = (u_old(i+1) - u_old(i))./dx;     % forward upwind
-            else
-                u_old_difx = (u_old(i)   - u_old(i-1))./dx;   % backward upwind
-            end
-        else
-            u_old_difx = (u_old(i+1) - u_old(i-1))./(2.*dx);  % centered
-        end
-
-        u_new(i) = u_old(i) + dt.*( DMg(i).*u_old_dif2x + V(i).*u_old_difx );
+    u_old_dif2x = G.am.*u_old(I-1) + G.a0.*u_old(I) + G.ap.*u_old(I+1);
+    if upwind                                                 % toggle (default false)
+        u_old_difx = (u_old(I) - u_old(I-1))./G.hm;           % backward upwind
+        u_fwd      = (u_old(I+1) - u_old(I))./G.hp;           % forward upwind
+        u_old_difx(upw_fwd) = u_fwd(upw_fwd);
+    else
+        u_old_difx = G.bm.*u_old(I-1) + G.b0.*u_old(I) + G.bp.*u_old(I+1);  % centered
     end
+    u_new(I) = u_old(I) + dt.*( DMg(I).*u_old_dif2x + V(I).*u_old_difx );
 
     % rim: Dirichlet melt-reservoir BC. Pins only the outermost (surface) node;
     % this boundary width is independent of rim_pos (which only sets the
@@ -143,7 +145,7 @@ for j = 1:timesteps
         % core: no-flux (Neumann). J ~ exp(q)*du/dx, so no-flux <=> du/dx = 0;
         % second derivative uses the ghost node u(n+1)=u(n-1)
         un_difx   = 0;
-        un_dif2x  = (u_old(nodes-1) - 2.*u_old(nodes) + u_old(nodes-1))./(dx.^2);
+        un_dif2x  = 2.*(u_old(nodes-1) - u_old(nodes))./(G.h_last.^2);
         u_new(nodes) = u_old(nodes) + dt.*( DMg(nodes).*un_dif2x + V(nodes).*un_difx );
     end
     u_core_hist(j) = u_new(nodes);
@@ -153,7 +155,7 @@ for j = 1:timesteps
     r = c_new - Mg_target;
     rmsd = sqrt(sum(r.^2)./nodes);                         % equal-weight RMSD (wt%)
     if useWeighted
-        slope = gradient(c_new)./dx;                       % local model slope (wt%/um)
+        slope = fd_slope(c_new, G);                        % local model slope (wt%/um)
         veff  = sigma_c.^2 + (slope.*sigma_x).^2;          % effective per-point variance
         score = sum(r.^2./veff)./(nodes-1);                % reduced chi-square
     else
@@ -189,4 +191,14 @@ if bothRim || u_init_range <= 0
 else
     out.bc_influence = abs(u_core_hist(min_idx) - u_init_core)./u_init_range;
 end
+end
+
+function s = fd_slope(c, G)
+% dc/dx on the (possibly uneven) nodes: 2nd-order centered interior, one-sided
+% ends (same as numpy.gradient(c, x) with edge_order=1)
+n = numel(c);
+s = zeros(size(c));
+s(2:n-1) = G.bm.*c(1:n-2) + G.b0.*c(2:n-1) + G.bp.*c(3:n);
+s(1) = (c(2) - c(1))./G.h_first;
+s(n) = (c(n) - c(n-1))./G.h_last;
 end

@@ -512,8 +512,7 @@ setRunEnabled(false);
         padY(H.axFu);
         H.axFu.XTickLabel = {};                 % stacked: ticks on bottom panel only
 
-        dx = mean(gradient(D.x));
-        Pe = abs(fwd.V).*dx./fwd.DMg;
+        Pe = abs(fwd.V).*fwd.hloc./fwd.DMg;    % local spacing (spots may be uneven)
         cla(H.axFPe);  hold(H.axFPe,'on');
         plot(H.axFPe,D.x,Pe,'-','LineWidth',1.5,'Color',col.red);
         yline(H.axFPe,2,'--','centered stability limit','LineWidth',1.1, ...

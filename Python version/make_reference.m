@@ -29,6 +29,14 @@ d2.Mg = load(fullfile(here,'reference_data','mutch_sharpstep','Mg_epma.mat')).Mg
 % different timescales -- this is what pins the coreBC branch cross-language.
 d3.An = d1.An(1:14);  d3.x = d1.x(1:14);  d3.Mg = d1.Mg(1:14);
 
+% --- dataset 4: dataset 1 with uneven spot spacing --------------------------
+% Same An/Mg as dataset 1, but the spacing is halved over the first 8 intervals
+% and stretched by 1.5x beyond -- the situation of profiles merged from
+% different sessions/instruments. Pins the uneven-spacing stencils
+% (nonuniform_fd) cross-language.
+w4 = [0.5*ones(8,1); 1.5*ones(numel(d1.x)-9,1)];
+d4.An = d1.An;  d4.Mg = d1.Mg;  d4.x = d1.x(1) + [0; cumsum(diff(d1.x).*w4)];
+
 yr = 365*24*3600;
 def = struct('dMg_rim',0,'dMg_init',0,'A_custom',-34100,'B_custom',-17400,'complete',false);
 
@@ -50,16 +58,18 @@ cfgs = {
  'dmodel_faak',     1, 1, 65, 1150+273.15, 3, def,                                      10*yr, false, false, [],     0, 'noflux', 'faak2013',    0.62
  'dmodel_audetat',  1, 1, 65, T1, 3,  def,                                              50*yr, false, false, [],     0, 'noflux', 'audetat2026', 0.6
  'dmodel_aud_mutch',1, 2, 60, 1100+273.15, 3, def,                                      10*yr, false, false, 0.0020, 3, 'fixed',  'audetat2026', 0.8
+ 'uneven_centered', 4, 1, 65, T1, 3,  def,                                              10*yr, false, false, 0.0020, 3, 'noflux', 'vanorman2014', 1
+ 'uneven_upwind',   4, 2, 60, T1, 3,  def,                                              10*yr, false, true,  [],     0, 'fixed',  'vanorman2014', 1
 };
 
 out = struct();
 out.R = R;
-out.dataset1 = d1;  out.dataset2 = d2;  out.dataset3 = d3;
+out.dataset1 = d1;  out.dataset2 = d2;  out.dataset3 = d3;  out.dataset4 = d4;
 out.cases = {};
 
 for c = 1:size(cfgs,1)
     [nm,ds,pm,SiO2,T,rim,opts,dur,bothRim,upwind,sigc,sigx,coreBC,Dmodel,aSiO2] = cfgs{c,:};
-    if ds==1, D=d1; elseif ds==2, D=d2; else, D=d3; end
+    if ds==1, D=d1; elseif ds==2, D=d2; elseif ds==3, D=d3; else, D=d4; end
     P = compute_partitioning(D.An,D.x,D.Mg,T,pm,SiO2,R,rim,opts);
     o = diffusion_core(D.An,D.x,D.Mg,P,T,R,dur,bothRim,upwind,sigc,sigx,coreBC,Dmodel,aSiO2);
 

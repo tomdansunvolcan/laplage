@@ -46,7 +46,8 @@ def check(name, got, want, rtol):
 
 ref = json.loads((HERE / "reference_values.json").read_text())
 R = ref["R"]
-datasets = {1: ref["dataset1"], 2: ref["dataset2"], 3: ref["dataset3"]}
+datasets = {1: ref["dataset1"], 2: ref["dataset2"], 3: ref["dataset3"],
+            4: ref["dataset4"]}
 
 for case in ref["cases"]:
     nm = case["name"]

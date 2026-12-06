@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
+from types import SimpleNamespace
 
 import numpy as np
 
@@ -228,6 +229,41 @@ def compute_partitioning(An, x, Mg_epma, T_new, part_model, SiO2_melt_new,
 
 
 # --------------------------------------------------------------------------
+# Finite-difference weights on uneven node spacing
+# --------------------------------------------------------------------------
+
+def nonuniform_fd(x):
+    """Three-point finite-difference weights on the measured node positions.
+
+    Analytical spots are often unevenly spaced (profiles merged from several
+    sessions or instruments, a finer step near the rim, ...), so the solvers work
+    on the true positions instead of an average spacing. For interior node i with
+    hm = x[i]-x[i-1] and hp = x[i+1]-x[i]:
+
+      d2u/dx2 ~ am*u[i-1] + a0*u[i] + ap*u[i+1]
+                am = 2/(hm(hm+hp)), ap = 2/(hp(hm+hp)), a0 = -(am+ap)
+      du/dx   ~ bm*u[i-1] + b0*u[i] + bp*u[i+1]      (centered, 2nd order)
+                bm = -hp/(hm(hm+hp)), bp = hm/(hp(hm+hp)), b0 = (hp-hm)/(hm*hp)
+
+    On a uniform grid these reduce to the usual (1,-2,1)/dx^2 and (-1,0,1)/(2dx)
+    stencils. Mirrors nonuniform_fd.m.
+    """
+    x = np.asarray(x, float).ravel()
+    h = np.diff(x)
+    if not np.all(np.isfinite(h)) or np.any(h <= 0):
+        raise ValueError("Node positions must be strictly increasing with no repeated "
+                         "values (check for duplicate distances in the profile).")
+    hm, hp = h[:-1], h[1:]
+    am = 2.0 / (hm * (hm + hp))
+    ap = 2.0 / (hp * (hm + hp))
+    return SimpleNamespace(
+        hm=hm, hp=hp, am=am, ap=ap, a0=-(am + ap),
+        bm=-hp / (hm * (hm + hp)), bp=hm / (hp * (hm + hp)), b0=(hp - hm) / (hm * hp),
+        h_first=float(h[0]), h_last=float(h[-1]),
+        hloc=np.concatenate(([h[0]], np.minimum(hm, hp), [h[-1]])))
+
+
+# --------------------------------------------------------------------------
 # Diffusion (apparent-melt formulation)
 # --------------------------------------------------------------------------
 
@@ -296,23 +332,25 @@ def diffusion_core(An, x, Mg_target, P: PartitioningResult, T_new, R=R_GAS,
     q = np.asarray(P.RTlnKMg_new, float) / (R * T_new)
     expq = np.exp(q)
 
-    dx = float(np.mean(np.gradient(x)))
+    # finite-difference weights on the true (possibly uneven) node positions
+    G = nonuniform_fd(x)
 
     # static advection velocity V = dD/dx + D*dq/dx (centered interior, one-sided ends)
     D_difx = np.empty(nodes)
     q_difx = np.empty(nodes)
-    D_difx[1:-1] = (DMg[2:] - DMg[:-2]) / (2 * dx)
-    q_difx[1:-1] = (q[2:] - q[:-2]) / (2 * dx)
-    D_difx[0] = (DMg[1] - DMg[0]) / dx
-    D_difx[-1] = (DMg[-1] - DMg[-2]) / dx
-    q_difx[0] = (q[1] - q[0]) / dx
-    q_difx[-1] = (q[-1] - q[-2]) / dx
+    D_difx[1:-1] = G.bm * DMg[:-2] + G.b0 * DMg[1:-1] + G.bp * DMg[2:]
+    q_difx[1:-1] = G.bm * q[:-2] + G.b0 * q[1:-1] + G.bp * q[2:]
+    D_difx[0] = (DMg[1] - DMg[0]) / G.h_first
+    D_difx[-1] = (DMg[-1] - DMg[-2]) / G.h_last
+    q_difx[0] = (q[1] - q[0]) / G.h_first
+    q_difx[-1] = (q[-1] - q[-2]) / G.h_last
     V = D_difx + DMg * q_difx
 
-    # explicit stability: diffusion limit + advection CFL
-    dt_diff = float(np.min(0.45 * dx**2 / DMg))
-    vmax = float(np.max(np.abs(V)))
-    dt_adv = 0.9 * dx / vmax if vmax > 0 else math.inf
+    # explicit stability: diffusion limit + advection CFL (smallest local spacing)
+    dt_diff = float(np.min(0.45 * G.hloc**2 / DMg))
+    absV = np.abs(V)
+    with np.errstate(divide="ignore"):
+        dt_adv = float(np.min(np.where(absV > 0, 0.9 * G.hloc / absV, math.inf)))
     dt = min(dt_diff, dt_adv)
     timesteps = int(math.ceil(duration_s / dt))
 
@@ -335,13 +373,13 @@ def diffusion_core(An, x, Mg_target, P: PartitioningResult, T_new, R=R_GAS,
     for j in range(timesteps):
         u_old = u.copy()
 
-        dif2 = (u_old[2:] - 2 * u_old[1:-1] + u_old[:-2]) / dx**2
+        dif2 = G.am * u_old[:-2] + G.a0 * u_old[1:-1] + G.ap * u_old[2:]
         if upwind:  # sign-based 1st-order upwind
             dif1 = np.where(Vi >= 0,
-                            (u_old[2:] - u_old[1:-1]) / dx,
-                            (u_old[1:-1] - u_old[:-2]) / dx)
+                            (u_old[2:] - u_old[1:-1]) / G.hp,
+                            (u_old[1:-1] - u_old[:-2]) / G.hm)
         else:       # centered (2nd-order)
-            dif1 = (u_old[2:] - u_old[:-2]) / (2 * dx)
+            dif1 = G.bm * u_old[:-2] + G.b0 * u_old[1:-1] + G.bp * u_old[2:]
         u[1:-1] = u_old[1:-1] + dt * (Di * dif2 + Vi * dif1)
 
         # rim: Dirichlet melt reservoir, pin only the surface node
@@ -356,7 +394,7 @@ def diffusion_core(An, x, Mg_target, P: PartitioningResult, T_new, R=R_GAS,
             u[-1] = u_init_core
         else:
             # core: no-flux (du/dx = 0), ghost node u[n] = u[n-2]
-            un_dif2 = (u_old[-2] - 2 * u_old[-1] + u_old[-2]) / dx**2
+            un_dif2 = 2 * (u_old[-2] - u_old[-1]) / G.h_last**2
             u[-1] = u_old[-1] + dt * (DMg[-1] * un_dif2)
         u_core_hist[j] = u[-1]
 
@@ -365,7 +403,10 @@ def diffusion_core(An, x, Mg_target, P: PartitioningResult, T_new, R=R_GAS,
         r = c - Mg_target
         rmsd = math.sqrt(float(np.sum(r**2)) / nodes)
         if use_weighted:
-            slope = np.gradient(c) / dx
+            slope = np.empty(nodes)                 # dc/dx on the uneven nodes
+            slope[1:-1] = G.bm * c[:-2] + G.b0 * c[1:-1] + G.bp * c[2:]
+            slope[0] = (c[1] - c[0]) / G.h_first
+            slope[-1] = (c[-1] - c[-2]) / G.h_last
             veff = sigma_c**2 + (slope * sigma_x)**2
             score = float(np.sum(r**2 / veff)) / (nodes - 1)
         else:
@@ -410,6 +451,7 @@ class ForwardResult:
     dt: float
     DMg: np.ndarray = field(repr=False, default=None)
     V: np.ndarray = field(repr=False, default=None)
+    hloc: np.ndarray = field(repr=False, default=None)   # local node spacing (um)
 
 
 def diffusion_forward(An, x, P: PartitioningResult, T_new, R=R_GAS,
@@ -445,23 +487,25 @@ def diffusion_forward(An, x, P: PartitioningResult, T_new, R=R_GAS,
     q = np.asarray(P.RTlnKMg_new, float) / (R * T_new)
     expq = np.exp(q)
 
-    dx = float(np.mean(np.gradient(x)))
+    # finite-difference weights on the true (possibly uneven) node positions
+    G = nonuniform_fd(x)
 
     # static advection velocity V = dD/dx + D*dq/dx (centered interior, one-sided ends)
     D_difx = np.empty(nodes)
     q_difx = np.empty(nodes)
-    D_difx[1:-1] = (DMg[2:] - DMg[:-2]) / (2 * dx)
-    q_difx[1:-1] = (q[2:] - q[:-2]) / (2 * dx)
-    D_difx[0] = (DMg[1] - DMg[0]) / dx
-    D_difx[-1] = (DMg[-1] - DMg[-2]) / dx
-    q_difx[0] = (q[1] - q[0]) / dx
-    q_difx[-1] = (q[-1] - q[-2]) / dx
+    D_difx[1:-1] = G.bm * DMg[:-2] + G.b0 * DMg[1:-1] + G.bp * DMg[2:]
+    q_difx[1:-1] = G.bm * q[:-2] + G.b0 * q[1:-1] + G.bp * q[2:]
+    D_difx[0] = (DMg[1] - DMg[0]) / G.h_first
+    D_difx[-1] = (DMg[-1] - DMg[-2]) / G.h_last
+    q_difx[0] = (q[1] - q[0]) / G.h_first
+    q_difx[-1] = (q[-1] - q[-2]) / G.h_last
     V = D_difx + DMg * q_difx
 
-    # explicit stability: diffusion limit + advection CFL
-    dt_diff = float(np.min(0.45 * dx**2 / DMg))
-    vmax = float(np.max(np.abs(V)))
-    dt_adv = 0.9 * dx / vmax if vmax > 0 else math.inf
+    # explicit stability: diffusion limit + advection CFL (smallest local spacing)
+    dt_diff = float(np.min(0.45 * G.hloc**2 / DMg))
+    absV = np.abs(V)
+    with np.errstate(divide="ignore"):
+        dt_adv = float(np.min(np.where(absV > 0, 0.9 * G.hloc / absV, math.inf)))
     dt = min(dt_diff, dt_adv)
 
     # snapshot step indices (nearest step; time 0 -> initial profile)
@@ -486,13 +530,13 @@ def diffusion_forward(An, x, P: PartitioningResult, T_new, R=R_GAS,
     for j in range(1, timesteps + 1):
         u_old = u.copy()
 
-        dif2 = (u_old[2:] - 2 * u_old[1:-1] + u_old[:-2]) / dx**2
+        dif2 = G.am * u_old[:-2] + G.a0 * u_old[1:-1] + G.ap * u_old[2:]
         if upwind:
             dif1 = np.where(Vi >= 0,
-                            (u_old[2:] - u_old[1:-1]) / dx,
-                            (u_old[1:-1] - u_old[:-2]) / dx)
+                            (u_old[2:] - u_old[1:-1]) / G.hp,
+                            (u_old[1:-1] - u_old[:-2]) / G.hm)
         else:
-            dif1 = (u_old[2:] - u_old[:-2]) / (2 * dx)
+            dif1 = G.bm * u_old[:-2] + G.b0 * u_old[1:-1] + G.bp * u_old[2:]
         u[1:-1] = u_old[1:-1] + dt * (Di * dif2 + Vi * dif1)
 
         # rim: Dirichlet melt-reservoir BC, pins only the outermost node
@@ -506,7 +550,7 @@ def diffusion_forward(An, x, P: PartitioningResult, T_new, R=R_GAS,
             u[-1] = u_init_core
         else:
             # core: no-flux, ghost node u[n] = u[n-2]
-            un_dif2 = (u_old[-2] - 2 * u_old[-1] + u_old[-2]) / dx**2
+            un_dif2 = 2 * (u_old[-2] - u_old[-1]) / G.h_last**2
             u[-1] = u_old[-1] + dt * (DMg[-1] * un_dif2)
 
         hit = snap_steps == j
@@ -516,7 +560,7 @@ def diffusion_forward(An, x, P: PartitioningResult, T_new, R=R_GAS,
             t_snap[hit] = j * dt / 86400.0
 
     return ForwardResult(c_snap=c_snap, u_snap=u_snap, t_snap_days=t_snap,
-                         dt=dt, DMg=DMg, V=V)
+                         dt=dt, DMg=DMg, V=V, hloc=G.hloc)
 
 
 def read_profile_table(path):

@@ -20,6 +20,8 @@ function out = diffusion_forward(An, x, P, T_new, R, times_s, bothRim, upwind, c
 %        u_snap        same in apparent-melt space u = C*exp(-q)
 %        t_snap_days   actual snapshot times (days)
 %        dt, DMg, V    time step (s), diffusivity, drift velocity
+%        hloc          smallest spacing adjacent to each node (um); spots may be
+%                      unevenly spaced, see nonuniform_fd
 
 if nargin < 7 || isempty(bothRim), bothRim = false; end
 if nargin < 8 || isempty(upwind),  upwind  = false; end
@@ -42,20 +44,24 @@ DMg = mg_diffusivity(XAn, T_new, Dmodel, aSiO2, R);
 q    = P.RTlnKMg_new./(R.*T_new);
 expq = exp(q);
 
-dx = mean(gradient(x));
+% finite-difference weights on the true (possibly uneven) node positions
+G = nonuniform_fd(x);
+I = (2:nodes-1)';                          % interior nodes
 
 % static advection velocity V = dD/dx + D*dq/dx (centered interior, one-sided ends)
 D_difx = zeros(nodes,1);   q_difx = zeros(nodes,1);
-D_difx(2:nodes-1) = (DMg(3:nodes) - DMg(1:nodes-2))./(2.*dx);
-q_difx(2:nodes-1) = (q(3:nodes)   - q(1:nodes-2))  ./(2.*dx);
-D_difx(1)     = (DMg(2)-DMg(1))./dx;           q_difx(1)     = (q(2)-q(1))./dx;
-D_difx(nodes) = (DMg(nodes)-DMg(nodes-1))./dx; q_difx(nodes) = (q(nodes)-q(nodes-1))./dx;
+D_difx(I) = G.bm.*DMg(I-1) + G.b0.*DMg(I) + G.bp.*DMg(I+1);
+q_difx(I) = G.bm.*q(I-1)   + G.b0.*q(I)   + G.bp.*q(I+1);
+D_difx(1)     = (DMg(2)-DMg(1))./G.h_first;  q_difx(1)     = (q(2)-q(1))./G.h_first;
+D_difx(nodes) = (DMg(nodes)-DMg(nodes-1))./G.h_last;
+q_difx(nodes) = (q(nodes)-q(nodes-1))./G.h_last;
 V = D_difx + DMg.*q_difx;
 
-% explicit stability: diffusion limit + advection CFL
-dt_diff = min((0.45.*dx.^2)./DMg);
-dt_adv  = 0.9.*dx./max(abs(V));
+% explicit stability: diffusion limit + advection CFL (smallest local spacing)
+dt_diff = min((0.45.*G.hloc.^2)./DMg);
+dt_adv  = min(0.9.*G.hloc./abs(V));
 dt      = min(dt_diff, dt_adv);
+upw_fwd = V(I) >= 0;                       % upwind direction (used if upwind)
 
 % snapshot step indices (nearest step; time 0 -> initial profile)
 snap_steps = max(0, round(times_s./dt));
@@ -74,19 +80,15 @@ u_snap(hit,:) = repmat(u_new', sum(hit), 1);
 for j = 1:timesteps
     u_old = u_new;
 
-    for i = 2:(nodes-1)
-        u_old_dif2x = (u_old(i+1) - 2.*u_old(i) + u_old(i-1))./(dx.^2);
-        if upwind
-            if V(i) >= 0
-                u_old_difx = (u_old(i+1) - u_old(i))./dx;     % forward upwind
-            else
-                u_old_difx = (u_old(i)   - u_old(i-1))./dx;   % backward upwind
-            end
-        else
-            u_old_difx = (u_old(i+1) - u_old(i-1))./(2.*dx);  % centered
-        end
-        u_new(i) = u_old(i) + dt.*( DMg(i).*u_old_dif2x + V(i).*u_old_difx );
+    u_old_dif2x = G.am.*u_old(I-1) + G.a0.*u_old(I) + G.ap.*u_old(I+1);
+    if upwind
+        u_old_difx = (u_old(I) - u_old(I-1))./G.hm;           % backward upwind
+        u_fwd      = (u_old(I+1) - u_old(I))./G.hp;           % forward upwind
+        u_old_difx(upw_fwd) = u_fwd(upw_fwd);
+    else
+        u_old_difx = G.bm.*u_old(I-1) + G.b0.*u_old(I) + G.bp.*u_old(I+1);  % centered
     end
+    u_new(I) = u_old(I) + dt.*( DMg(I).*u_old_dif2x + V(I).*u_old_difx );
 
     u_new(1) = u_rim;                          % rim: Dirichlet melt reservoir
     if bothRim
@@ -94,7 +96,7 @@ for j = 1:timesteps
     elseif strcmp(coreBC,'fixed')              % core: Dirichlet at initial core
         u_new(nodes) = u_init_core;
     else                                       % core: no-flux (ghost node)
-        un_dif2x = (u_old(nodes-1) - 2.*u_old(nodes) + u_old(nodes-1))./(dx.^2);
+        un_dif2x = 2.*(u_old(nodes-1) - u_old(nodes))./(G.h_last.^2);
         u_new(nodes) = u_old(nodes) + dt.*( DMg(nodes).*un_dif2x );
     end
 
@@ -112,4 +114,5 @@ out.t_snap_days = t_snap;
 out.dt          = dt;
 out.DMg         = DMg;
 out.V           = V;
+out.hloc        = G.hloc;          % local node spacing (um), for the cell Peclet number
 end
