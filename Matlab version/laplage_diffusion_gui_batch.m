@@ -32,6 +32,10 @@ D = struct('loaded',false,'profiles',[],'np',0,'cur',1,'params',[], ...
            'visited',[],'results',[],'file','','summaryCSV','','rawCSV','');
 H = struct();
 Last = struct('has',false,'Mg',[],'time_days',0,'profIdx',0);  % best-fit profile last drawn
+% private stream that only draws the automatic Monte Carlo seeds (blank "MC
+% seed" box), so they are fresh in every session and independent of the
+% global stream, which each MC run reseeds with its own (recorded) seed
+seedStream = RandStream('mt19937ar','Seed','shuffle');
 
 % ===================== build window =======================================
 fig = uifigure('Name',[APP_NAME ' -- Batch fitting'],'Position',[60 50 1260 910]);
@@ -45,8 +49,8 @@ H.appName = uilabel(G,'Text',APP_NAME,'FontWeight','bold','FontSize',16,'FontCol
 H.appName.Layout.Row = 1;  H.appName.Layout.Column = [1 2];
 
 cp = uipanel(G,'Title','Controls','FontWeight','bold');  cp.Layout.Column = 1;  cp.Layout.Row = 2;
-cg = uigridlayout(cp,[36 2]);
-cg.RowHeight = {26,17,26,24,17,24, 24,24,24,24,24, 24,24,24, 34,24,24,24, 50, 26,17,20, 20,20,24,24,24,24,24, 26,26,26,26,26, 64,112};   % status, result: fixed (a '1x' row collapses to 0 once the grid scrolls)
+cg = uigridlayout(cp,[37 2]);
+cg.RowHeight = {26,17,26,24,17,24, 24,24,24,24,24, 24,24,24, 34,24,24,24, 50, 26,17,20, 20,20,24,24,24,24,24,24, 26,26,26,26,26, 64,112};   % status, result: fixed (a '1x' row collapses to 0 once the grid scrolls)
 cg.ColumnWidth = {145,'1x'};  cg.RowSpacing = 3;
 cg.Scrollable = 'on';                  % keeps every control reachable on short screens
 
@@ -139,29 +143,37 @@ H.sigMg   = addNum(cg,26,'Mg sigma (wt%)',0.0020,@onParam); % = sigma_c in the m
 H.sigx    = addNum(cg,27,'Spatial sigma_x (um)',0,[]);     % 0 = concentration-only RMSD
 H.dur     = addNum(cg,28,'Duration (yr)',10,[]);
 H.N       = addNum(cg,29,'N samples',1000,[]);
+% Monte Carlo seed: blank = a new random seed for every run (reported with the
+% result and saved in the summary CSV); a number makes the run reproducible
+H.seed    = addNum(cg,30,'MC seed (blank = auto)',0,[]);
+H.seed.AllowEmpty = 'on';  H.seed.Value = [];
+H.seed.Limits = [0 2^32-1];  H.seed.RoundFractionalValues = 'on';  H.seed.Tag = 'seed';
+H.seed.Tooltip = ['Random seed for the Monte Carlo. Leave blank for a new seed each run; the seed used ' ...
+    'is shown with the result and saved in the summary CSV. Enter that number to reproduce a run exactly. ' ...
+    'Profiles run with the same seed share the same random draws.'];
 
 H.previewBtn = uibutton(cg,'Text','Quick preview (1 fit)','BackgroundColor',[0.85 0.92 1],'FontColor',[0 0 0], ...
     'ButtonPushedFcn',@onPreview);
-H.previewBtn.Layout.Row = 30;  H.previewBtn.Layout.Column = [1 2];
+H.previewBtn.Layout.Row = 31;  H.previewBtn.Layout.Column = [1 2];
 H.mcBtn = uibutton(cg,'Text','Full Monte Carlo (this profile)','BackgroundColor',[0.80 0.90 0.80],'FontColor',[0 0 0], ...
     'ButtonPushedFcn',@onFullMC);
-H.mcBtn.Layout.Row = 31;  H.mcBtn.Layout.Column = [1 2];
+H.mcBtn.Layout.Row = 32;  H.mcBtn.Layout.Column = [1 2];
 H.runAllBtn = uibutton(cg,'Text','Run ALL profiles','BackgroundColor',[0.95 0.85 0.70],'FontColor',[0 0 0], ...
     'ButtonPushedFcn',@onRunAll);
-H.runAllBtn.Layout.Row = 32;  H.runAllBtn.Layout.Column = [1 2];
+H.runAllBtn.Layout.Row = 33;  H.runAllBtn.Layout.Column = [1 2];
 
 H.exportBtn = uibutton(cg,'Text','Export figures (PDF)','BackgroundColor',[0.92 0.90 0.98],'FontColor',[0 0 0], ...
     'ButtonPushedFcn',@onExport);
-H.exportBtn.Layout.Row = 33;  H.exportBtn.Layout.Column = [1 2];
+H.exportBtn.Layout.Row = 34;  H.exportBtn.Layout.Column = [1 2];
 
 H.saveBtn = uibutton(cg,'Text','Save best-fit profile...','BackgroundColor',[0.90 0.95 0.85],'FontColor',[0 0 0], ...
     'ButtonPushedFcn',@onSaveProfile);
-H.saveBtn.Layout.Row = 34;  H.saveBtn.Layout.Column = [1 2];
+H.saveBtn.Layout.Row = 35;  H.saveBtn.Layout.Column = [1 2];
 
 H.status = uilabel(cg,'Text','Load a cleaned .xlsx to begin.','WordWrap','on','Tag','status');
-H.status.Layout.Row = 35;  H.status.Layout.Column = [1 2];
+H.status.Layout.Row = 36;  H.status.Layout.Column = [1 2];
 H.result = uilabel(cg,'Text','','WordWrap','on','FontWeight','bold','FontSize',13,'Tag','result');
-H.result.Layout.Row = 36;  H.result.Layout.Column = [1 2];
+H.result.Layout.Row = 37;  H.result.Layout.Column = [1 2];
 
 updateCustomEnable();
 
@@ -282,6 +294,7 @@ setRunEnabled(false);
         % dropdown existed were all run with Van Orman et al. (2014).
         hasDmodel = ismember('D_model',Tp.Properties.VariableNames);
         hasASiO2  = ismember('aSiO2',Tp.Properties.VariableNames);
+        hasSeed   = ismember('seed',Tp.Properties.VariableNames) && isnumeric(Tp.seed);
         fileNames = lower(strtrim(string(Tp.name)));
         curNames  = lower(strtrim(string({D.profiles.name})));
         nMatched = 0;  unmatched = {};
@@ -310,6 +323,9 @@ setRunEnabled(false);
             p.sigx     = Tp.sigma_x_um(r);
             p.dur      = Tp.duration_yr(r);
             p.N        = Tp.N(r);
+            % seed is optional (older CSVs have none -> automatic seed). A
+            % loaded seed reproduces that profile's earlier run exactly.
+            if hasSeed && isfinite(Tp.seed(r)), p.seed = Tp.seed(r); else, p.seed = []; end
             D.params(idx)  = p;
             D.visited(idx) = true;   % protects the loaded values from onRunAll's "inherit current" fallback
             nMatched = nMatched + 1;
@@ -362,7 +378,7 @@ setRunEnabled(false);
         p=struct('model',1,'Acustom',-34100,'Bcustom',-17400,'SiO2',65, ...
                  'Tmean',970,'Tsig',50,'rim',3,'dMgRim',0,'dMgInit',0, ...
                  'smooth',1,'complete',false,'coreBC','noflux','upwind',false,'sigMg',0.0020,'sigx',0,'dur',10,'N',1000, ...
-                 'Dmodel','vanorman2014','aSiO2',1);
+                 'Dmodel','vanorman2014','aSiO2',1,'seed',[]);
     end
     function saveControls(idx)
         p=D.params(idx);
@@ -372,6 +388,7 @@ setRunEnabled(false);
         p.rim=round(H.rim.Value); p.dMgRim=H.dMgRim.Value; p.dMgInit=H.dMgInit.Value;
         p.smooth=H.smooth.Value; p.complete=bcComplete(); p.coreBC=bcCore(); p.upwind=H.upwind.Value;
         p.sigMg=H.sigMg.Value; p.sigx=H.sigx.Value; p.dur=H.dur.Value; p.N=H.N.Value;
+        p.seed=H.seed.Value;                 % [] = automatic seed
         D.params(idx)=p;
     end
     function loadControls(idx)
@@ -383,6 +400,7 @@ setRunEnabled(false);
         H.smooth.Value=p.smooth; H.upwind.Value=p.upwind;
         if p.complete, H.bc.Value='rimrim'; else, H.bc.Value=p.coreBC; end
         H.sigMg.Value=p.sigMg; H.sigx.Value=p.sigx; H.dur.Value=p.dur; H.N.Value=p.N;
+        H.seed.Value=p.seed;
         nodes=numel(D.profiles(idx).x);
         maxNode=max(2,nodes-1);
         H.rim.Limits=[1 maxNode];
@@ -702,6 +720,7 @@ setRunEnabled(false);
         An=smoothAn(pr.An_raw,pp.smooth);          % per-profile An smoothing
         nodes=numel(pr.x);
         useCustom=H.useCustomInit.Value;           % same toggle for every MC sample of this profile
+        seedUsed=startMC(pp.seed);                 % reseed: fixed, or a new recorded seed
         Td=Tmu+Tsig.*randn(N,1);
         t_all=zeros(N,1);  cbest=zeros(N,nodes);
         for k=1:N
@@ -735,7 +754,8 @@ setRunEnabled(false);
                  't_geomean',exp(mean(tl)),'t_gsd',exp(std(tl)), ...
                  't_p2_5',prctile(t_all,2.5),'t_p97_5',prctile(t_all,97.5), ...
                  'chi2red',oref.best_chi2red,'rmsd',oref.best_rmsd,'bc_influence',oref.bc_influence, ...
-                 'Dnote',mg_diffusivity_check(pp.Dmodel,pp.Tmean,An,pp.aSiO2));
+                 'Dnote',mg_diffusivity_check(pp.Dmodel,pp.Tmean,An,pp.aSiO2), ...
+                 'seed',seedUsed);
         D.results(idx).has=true;  D.results(idx).name=pr.name;
         D.results(idx).t_all=t_all;  D.results(idx).cbest=cbest;  D.results(idx).summary=s;
         if doDraw
@@ -743,6 +763,18 @@ setRunEnabled(false);
             drawDiffusion(Pref,oref,cbest,t_all);
             H.result.Text=resultText(s);
         end
+    end
+
+    % Seeds the global stream for one Monte Carlo run and returns the seed, so
+    % every run can be reproduced: a blank seed draws a new one from the
+    % private seedStream, a number is used as given.
+    function seedUsed = startMC(seed)
+        if isempty(seed) || ~isfinite(seed)
+            seedUsed = randi(seedStream, 2^31-1);
+        else
+            seedUsed = round(abs(seed));
+        end
+        rng(seedUsed,'twister');
     end
 
 % ===================== CSV output =========================================
@@ -753,14 +785,14 @@ setRunEnabled(false);
         hdr={'profile','name','part_model','SiO2_wt','T_mean_C','T_sigma_K', ...
              'sigma_Mg_wt','sigma_x_um','rim_pos','An_smooth','complete_BC','core_BC','upwind','dMg_rim_wt','dMg_init_wt','A_custom','B_custom', ...
              'N','duration_yr','t_median_d','t_mean_d','t_std_d','t_geomean_d','t_p2.5_d','t_p97.5_d','chi2red','t_gsd','bc_influence', ...
-             'D_model','aSiO2'};
+             'D_model','aSiO2','seed'};
         S=cell(numel(idx),numel(hdr));
         for r=1:numel(idx)
             s=D.results(idx(r)).summary;
             S(r,:)={s.profile,s.name,s.model,s.SiO2,s.Tmean,s.Tsig,s.sigMg,s.sigx,s.rim,s.smooth,s.complete,s.coreBC,s.upwind, ...
                     s.dMgRim,s.dMgInit,s.Acustom,s.Bcustom,s.N,s.dur, ...
                     s.t_median,s.t_mean,s.t_std,s.t_geomean,s.t_p2_5,s.t_p97_5,s.chi2red,s.t_gsd,s.bc_influence, ...
-                    s.Dmodel,s.aSiO2};
+                    s.Dmodel,s.aSiO2,s.seed};
         end
         try
             writecell([hdr;S],D.summaryCSV);
@@ -884,6 +916,7 @@ setRunEnabled(false);
         % note in runProfile).
         txt=sprintf('MC (n=%d): median %.0f d (%.2f yr), ~68%% range %.0f-%.0f d (GSD=%.2f) | chi2_red=%.2f, RMSD %.4f', ...
                     s.N,s.t_median,s.t_median/365,s.t_median/s.t_gsd,s.t_median*s.t_gsd,s.t_gsd,s.chi2red,s.rmsd);
+        if isfield(s,'seed'), txt=sprintf('%s | seed %d',txt,s.seed); end
         % Interior-boundary influence: how far the last node drifted by the
         % best-fit time, as a fraction of the initial profile range. Above a
         % couple of percent the timescale depends on the interior BC, so the

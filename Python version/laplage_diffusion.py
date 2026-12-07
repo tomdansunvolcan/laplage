@@ -229,6 +229,26 @@ def compute_partitioning(An, x, Mg_epma, T_new, part_model, SiO2_melt_new,
 
 
 # --------------------------------------------------------------------------
+# Monte Carlo random numbers
+# --------------------------------------------------------------------------
+
+def mc_rng(seed=None):
+    """Random generator for one Monte Carlo run, and the seed it uses.
+
+    ``seed`` None or blank draws a new seed, which is returned so the run can be
+    reproduced later by passing that number back; a number is used as given.
+    Mirrors startMC in the MATLAB batch GUI. The generators differ (NumPy PCG64
+    here, Mersenne Twister in MATLAB), so the same seed gives different draws in
+    the two languages.
+    """
+    if seed is None or (isinstance(seed, str) and not seed.strip()):
+        seed_used = int(np.random.default_rng().integers(1, 2**31 - 1))
+    else:
+        seed_used = abs(int(round(float(seed))))
+    return np.random.default_rng(seed_used), seed_used
+
+
+# --------------------------------------------------------------------------
 # Finite-difference weights on uneven node spacing
 # --------------------------------------------------------------------------
 

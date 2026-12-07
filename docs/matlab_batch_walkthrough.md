@@ -142,9 +142,16 @@ stick until you change them yourself.
 13. **Duration (yr)** — default 10. Maximum trial time the fit searches over.
 14. **N samples** — default 1000. Number of Monte Carlo realizations for **Full Monte
     Carlo** / **Run ALL profiles**.
+15. **MC seed (blank = auto)** — the random seed for the Monte Carlo. Left blank, every
+    run uses a new seed, which is shown at the end of the result line ("seed …") and
+    saved in the `seed` column of the summary CSV. Typing that number back in (or
+    reloading the CSV with **Load parameters from CSV**) reproduces the run exactly. A
+    fixed seed is remembered per profile like the other settings; profiles run with
+    the same seed share the same random draws. MATLAB and Python use different
+    generators, so the same seed gives different (but equally valid) draws in the two.
 
 Changing any parameter (except the MC-only ones: T sigma, Mg sigma, sigma_x, duration,
-N) immediately redraws the Partitioning tab.
+N, seed) immediately redraws the Partitioning tab.
 
 In the example below, **profile 2/23** is selected (HOR_1_C1_P2), the **Custom** partitioning model is chosen, **SiO2 (wt%)** is set to 50 wt.%, **T mean (C)** is set to 1190, **T sigma (C)** is set to 25, the **rim position** slider is set to node 9, **Boundary conditions** is left at *Core: no-flux (partial)*, **upwind advection** is chosen to maintain numerical stability for the abrupt step-like change in An of the example profile 2, **Mg sigma** is taken as 0.005 wt.%. 
 
@@ -260,7 +267,7 @@ All outputs are written **next to the loaded spreadsheet**.
 
 | Action | Files written |
 |---|---|
-| Full Monte Carlo (this profile) / Run ALL profiles | `<file>_MC_summary.csv` (one row per fitted profile: every parameter, including the interior boundary condition, + median/mean/std/geomean/percentiles/GSD/chi2red/RMSD and the interior BC influence) and `<file>_MC_timescales.csv` (columns = profile names, rows = the N raw MC timescales) — both rewritten in full each time either button runs |
+| Full Monte Carlo (this profile) / Run ALL profiles | `<file>_MC_summary.csv` (one row per fitted profile: every parameter, including the interior boundary condition and the Monte Carlo seed used, + median/mean/std/geomean/percentiles/GSD/chi2red/RMSD and the interior BC influence) and `<file>_MC_timescales.csv` (columns = profile names, rows = the N raw MC timescales) — both rewritten in full each time either button runs |
 | Export figures (PDF) | `<dataset>_<profile>_partitioning.pdf`, `<dataset>_<profile>_diffusion.pdf` |
 | Save best-fit profile | `An.mat`, `x.mat`, `Mg_epma.mat` in a folder you choose |
 

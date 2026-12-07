@@ -32,8 +32,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from laplage_diffusion import (compute_partitioning, diffusion_core, mg_diffusivity_check,
-                               read_profile_table, smooth_an)
+from laplage_diffusion import (compute_partitioning, diffusion_core, mc_rng,
+                               mg_diffusivity_check, read_profile_table, smooth_an)
 
 # ============================ PARAMETERS ====================================
 DATA_XLSX = Path(__file__).parent / ".." / "Tests Lubbers 2024" / "Lubbers_plag_profiles_clean.xlsx"
@@ -57,14 +57,18 @@ A_SIO2 = 1.0             # silica activity (rel. to quartz), used by faak2013 an
 SIGMA_X = 0.0            # spatial uncertainty (um); 0 = concentration-only
 DURATION_YR = 10.0       # max run duration (years), both episodes
 
+# SEED (in STEP1/STEP2): Monte Carlo random seed. None = a new seed for every
+# profile and run, printed and saved in the summary CSV; give that number to
+# reproduce a run exactly. Profiles run with the same seed share the same draws.
+
 # ---- step 1 (initial episode) ----------------------------------------------
 STEP1 = dict(T_MEAN_C=970.0, T_SIGMA=50.0, N=1000, SIGMA_MG=0.0020,
-             DMG_RIM=0.0, DMG_INIT=0.0, A_CUSTOM=-34100.0, B_CUSTOM=-17400.0)
+             DMG_RIM=0.0, DMG_INIT=0.0, A_CUSTOM=-34100.0, B_CUSTOM=-17400.0, SEED=None)
 
 # ---- step 2 (second episode: new rim melt condition) -----------------------
 RUN_STEP2 = False        # set True to chain a second episode after step 1
 STEP2 = dict(T_MEAN_C=970.0, T_SIGMA=50.0, N=1000, SIGMA_MG=0.0020,
-             DMG_RIM=0.05, DMG_INIT=0.0, A_CUSTOM=-34100.0, B_CUSTOM=-17400.0)
+             DMG_RIM=0.05, DMG_INIT=0.0, A_CUSTOM=-34100.0, B_CUSTOM=-17400.0, SEED=None)
 # =============================================================================
 
 R = 8.3144621
@@ -131,13 +135,13 @@ def run_episode(profiles, ep, custom_init=None, label=""):
                 A_custom=ep['A_CUSTOM'], B_custom=ep['B_CUSTOM'], complete=COMPLETE)
     Tmu = ep['T_MEAN_C'] + 273.15
     dur = DURATION_YR * 365 * 24 * 3600
-    rng = np.random.default_rng()
     results = []
     for i, pr in enumerate(profiles):
         An = smooth_an(pr['An_raw'], AN_SMOOTH_WINDOW)
         nodes = pr['x'].size
         cm = None if custom_init is None else custom_init[i]
         N = int(ep['N'])
+        rng, seed_used = mc_rng(ep.get('SEED'))   # fixed seed, or a new recorded one
         Td = Tmu + ep['T_SIGMA'] * rng.standard_normal(N)
         t_all = np.zeros(N)
         cbest = np.zeros((N, nodes))
@@ -166,14 +170,14 @@ def run_episode(profiles, ep, custom_init=None, label=""):
         t_gsd = float(np.exp(tl.std(ddof=1)))
         results.append(dict(
             name=pr['name'], num=pr['num'], t_all=t_all, cbest=cbest, Pref=Pref, oref=oref,
-            used_custom_init=used_custom,
+            used_custom_init=used_custom, seed=seed_used,
             t_median=t_median, t_mean=float(np.mean(t_all)),
             t_std=float(np.std(t_all, ddof=1)), t_geomean=float(np.exp(tl.mean())), t_gsd=t_gsd,
             t_p2_5=float(np.percentile(t_all, 2.5)), t_p97_5=float(np.percentile(t_all, 97.5)),
         ))
         print(f"[{label}] {pr['name']:20s} median={t_median:8.1f} d  "
               f"~68% range {t_median/t_gsd:.1f}-{t_median*t_gsd:.1f} d (GSD={t_gsd:.2f})  "
-              f"chi2red={oref.best_chi2red:.3f}  custom_init={used_custom}")
+              f"chi2red={oref.best_chi2red:.3f}  custom_init={used_custom}  seed={seed_used}")
         note = mg_diffusivity_check(D_MODEL, ep['T_MEAN_C'], An, A_SIO2)
         if note:
             print(f"         {note}")
@@ -189,7 +193,7 @@ def write_csvs(results, ep, prefix):
            "sigma_Mg_wt", "sigma_x_um", "rim_pos", "An_smooth", "complete_BC", "core_BC", "upwind",
            "dMg_rim_wt", "dMg_init_wt", "A_custom", "B_custom", "N", "duration_yr",
            "t_median_d", "t_mean_d", "t_std_d", "t_geomean_d", "t_p2.5_d", "t_p97.5_d", "chi2red",
-           "t_gsd", "bc_influence", "D_model", "aSiO2"]
+           "t_gsd", "bc_influence", "D_model", "aSiO2", "seed"]
     with open(summary_path, "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(hdr)
@@ -199,7 +203,7 @@ def write_csvs(results, ep, prefix):
                         ep['DMG_RIM'], ep['DMG_INIT'], ep['A_CUSTOM'], ep['B_CUSTOM'],
                         ep['N'], DURATION_YR, r['t_median'], r['t_mean'], r['t_std'], r['t_geomean'],
                         r['t_p2_5'], r['t_p97_5'], r['oref'].best_chi2red, r['t_gsd'],
-                        r['oref'].bc_influence, D_MODEL, A_SIO2])
+                        r['oref'].bc_influence, D_MODEL, A_SIO2, r['seed']])
     with open(timescales_path, "w", newline="") as f:
         w = csv.writer(f)
         w.writerow([r['name'] for r in results])

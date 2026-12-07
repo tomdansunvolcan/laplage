@@ -101,9 +101,16 @@ Same set as the MATLAB batch GUI, laid out in rows:
    uncertainty (defaults 0.0020), spatial uncertainty (default 0, enables the
    effective-variance chi-square misfit if > 0), max trial duration (default 10 yr),
    and Monte Carlo sample count (default 1000).
+9. **MC seed** — the random seed for the Monte Carlo. Left blank, every run uses a new
+   seed, which is printed with the result ("seed …") and saved in the `seed` column of
+   the summary CSV. Typing that number back in (or reloading the CSV with **Load
+   parameters from CSV**) reproduces the run exactly. Profiles run with the same seed
+   share the same random draws. The Python and MATLAB generators differ, so the same
+   seed gives different (but equally valid) draws in the two. In the batch script,
+   the same option is `SEED` in the `STEP1`/`STEP2` settings (None = automatic).
 
 The partitioning plot updates live as you change most of these (the exceptions — T
-sigma, sigma_x, duration, N — only matter once you actually run a fit).
+sigma, sigma_x, duration, N, seed — only matter once you actually run a fit).
 
 In the example below, **profile 2/23** is selected (HOR_1_C1_P2), the **Custom** partitioning model is chosen, **SiO2 (wt%)** is set to 50 wt.%, **T mean (C)** is set to 1190, **T sigma (C)** is set to 25, the **rim position** slider is set to node 9, **Boundary conditions** is left at *Core: no-flux (partial)*, and **upwind advection** is chosen to maintain numerical stability for the abrupt step-like change in An of the example profile 2. **Mg sigma** is set to 0.005 (50 ppm), and **Duration** to 1 yr.
 
