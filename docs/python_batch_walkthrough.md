@@ -203,13 +203,15 @@ In the example below, a full Monte Carlo was run. The best fit Mg profile is ade
 
 ## 9. Outputs — what's created, and where
 
-All CSV outputs are written **next to the loaded spreadsheet**, using the `_py` suffix
-to distinguish them from the MATLAB GUI's own output on the same dataset.
+All outputs go to the **Output folder** shown below the Quick fit / Full Monte Carlo
+buttons. Left blank (the default), that is the folder of the loaded spreadsheet (or the
+`.mat` folder); type another path to write elsewhere (it is created if needed). Every
+save prints the full paths of the files it wrote in the status area. File names use the
+`_py` suffix to distinguish them from the MATLAB GUI's own output on the same dataset;
+for a spreadsheet, `<file>_<profile>` identifies the profile.
 
 | Action | Files written |
 |---|---|
-| Run ALL profiles | `<file>_MC_summary_py.csv`, `<file>_MC_timescales_py.csv` — same column convention as the MATLAB batch GUI's CSVs, so either tool can read the other's output back in via §4 |
-
-Unlike the MATLAB GUI, this notebook has no figure-export button — if you want a
-specific plot saved, right-click it in the output area (or add a `fig.savefig(...)`
-call, since `draw_partitioning`/`draw_diffusion` both hold onto the current figure).
+| **Save figures** | `<file>_<profile>_partitioning.png/.pdf` and, once the profile has been fitted, `<file>_<profile>_diffusion.png/.pdf` (the figures currently shown, at 300 dpi) |
+| **Export CSV** (after a Quick fit or Full Monte Carlo) | `<file>_<profile>_profile_py.csv` — x, An (raw and as used), Mg data and uncertainty, initial, equilibrium and best-fit Mg, the profile at the full duration, the same in fictive-melt space, and the 95% Monte Carlo band if one was run; `<file>_<profile>_summary_py.csv` — one row with the settings and results (same columns as the Run ALL summary, plus `t_bestfit_d`); `<file>_<profile>_MC_timescales_py.csv` — the best-fit time of every realization (Monte Carlo only) |
+| **Run ALL profiles** | `<file>_MC_summary_py.csv`, `<file>_MC_timescales_py.csv` — same column convention as the MATLAB batch GUI's CSVs, so either tool can read the other's output back in via §4 |
