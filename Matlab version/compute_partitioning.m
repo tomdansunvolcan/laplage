@@ -65,8 +65,8 @@ switch part_model
         KMg   = KCa.*exp(-910.17.*(EM_Mg./T_new).*((rM_Mg./2).*(rCa.^2-rMg.^2) - (1/3).*(rCa.^3-rMg.^3)));
         RTlnKMg_new = R.*T_new.*log(KMg);
 
-        fpoly = fit(0.01.*An, RTlnKMg_new, 'poly1');   % linearize for the diffusion cross-term
-        A = fpoly.p1;  B = fpoly.p2;
+        pf = polyfit(0.01.*An(:), RTlnKMg_new(:), 1);  % linearize for the diffusion cross-term
+        A = pf(1);  B = pf(2);                         % (base MATLAB; no toolbox needed)
 
     otherwise
         error('compute_partitioning:badModel','part_model must be 1-4 (got %g).', part_model);

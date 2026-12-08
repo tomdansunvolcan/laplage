@@ -17,9 +17,31 @@ Two workflows, in both languages:
 
 | Folder | Contents |
 |---|---|
-| [`Matlab version/`](Matlab%20version/) | The MATLAB GUIs (`laplage_diffusion_gui_batch.m`, `laplage_diffusion_gui_forward.m`) and their shared core functions (`compute_partitioning.m`, `diffusion_core.m`, `diffusion_forward.m`, `mg_diffusivity.m`) |
+| [`Matlab version/`](Matlab%20version/) | The MATLAB GUIs (`laplage_diffusion_gui_batch.m`, `laplage_diffusion_gui_forward.m`), a small start window that opens either one (`laplage_launcher.m`), their shared core functions (`compute_partitioning.m`, `diffusion_core.m`, `diffusion_forward.m`, `mg_diffusivity.m`, `nonuniform_fd.m`), and the script that builds the standalone app (`build_standalone.m`) |
 | [`Python version/`](Python%20version/) | A verified Python (NumPy) port of the same core (`laplage_diffusion.py`), matching interactive notebooks (`laplage_diffusion_explorer.ipynb`, `laplage_diffusion_forward_explorer.ipynb`), a batch script, and the MATLAB-vs-Python regression test suite — see its own [README](Python%20version/README.md) for details |
 | [`Example datasets/`](Example%20datasets/) | Cleaned multi-profile spreadsheets for trying out both workflows |
+
+## Running LAPLAGE
+
+There are three ways to run the GUIs:
+
+1. **In MATLAB.** Open `Matlab version/` in MATLAB and run `laplage_launcher`, or run
+   `laplage_diffusion_gui_batch` / `laplage_diffusion_gui_forward` directly. Only base
+   MATLAB is needed (no toolboxes); the GUIs use components introduced in R2020a.
+2. **Standalone app, without a MATLAB license.** Download the installer for your
+   operating system (Windows or macOS on Apple silicon) from the release page and run it.
+   On first install it downloads the free
+   [MATLAB Runtime](https://www.mathworks.com/products/compiler/matlab-runtime.html) of the
+   matching release, which needs a few GB of disk space and usually administrator rights.
+   The app is not signed: on macOS, right-click it and choose **Open** the first time; on
+   Windows, choose **More info → Run anyway** if SmartScreen warns. The first launch can take
+   up to a minute.
+3. **In Python.** Use the Jupyter notebooks in `Python version/`, which have the same
+   features as the GUIs (see its [README](Python%20version/README.md)).
+
+To build the standalone app yourself (requires MATLAB Compiler), run `build_standalone`
+in `Matlab version/` on each operating system you want to support. MATLAB cannot build
+for another operating system. The app and installer are written to `standalone_build/`.
 
 ## Method
 

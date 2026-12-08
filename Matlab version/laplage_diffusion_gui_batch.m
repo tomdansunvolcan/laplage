@@ -202,6 +202,10 @@ linkaxes([H.axD1 H.axDAn H.axDu],'x');
 
 setRunEnabled(false);
 
+% In a compiled build (MATLAB Runtime) the process would exit as soon as this
+% function returns; keep it alive until the window is closed.
+if isdeployed, uiwait(fig); end
+
 % ===================== load & navigation ==================================
     function onLoad(~,~)
         [fn,fp] = uigetfile({'*.xlsx;*.xls','Excel spreadsheet'},'Select a cleaned profile spreadsheet');

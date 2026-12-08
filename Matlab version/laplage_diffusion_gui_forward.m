@@ -157,6 +157,10 @@ linkaxes([H.axF1 H.axFAn H.axFu H.axFPe],'x');
 
 setRunEnabled(false);
 
+% In a compiled build (MATLAB Runtime) the process would exit as soon as this
+% function returns; keep it alive until the window is closed.
+if isdeployed, uiwait(fig); end
+
 % ===================== loading & navigation ===============================
     function onLoadFolder(~,~)
         folder = uigetdir(pwd,'Select a profile folder (with An.mat and x.mat)');

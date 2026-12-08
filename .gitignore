@@ -10,3 +10,6 @@ __pycache__/
 # OS
 .DS_Store
 Thumbs.db
+
+# Standalone (MATLAB Compiler) builds
+standalone_build/
