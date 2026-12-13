@@ -472,10 +472,9 @@ if isdeployed, uiwait(fig); end
 
         cla(H.axP3); hold(H.axP3,'on');
         expqP = P.C_Mg_plg_new ./ P.C_Mg_liq_eq_rim;        % = K_Mg; sigma_u = sigma_Mg / K
-        errorbar(H.axP3,pr.x,P.C_Mg_liq_obs,effSigma(pr.MgSig,H.sigMg.Value)./expqP,'o', ...
-            'MarkerFaceColor',col.sun,'MarkerEdgeColor',col.dark,'MarkerSize',5,'Color',col.dark);
-        plot(H.axP3,pr.x,P.C_Mg_liq_initial,'-','LineWidth',1.6,'Color',col.dark);
-        plot(H.axP3,pr.x,P.C_Mg_liq_eq,'-','LineWidth',1.4,'Color',col.lightsea);
+        hIniP3 = plot(H.axP3,pr.x,P.C_Mg_liq_initial,'-','LineWidth',1.6,'Color',col.dark);
+        hEqP3  = plot(H.axP3,pr.x,P.C_Mg_liq_eq,'-','LineWidth',1.4,'Color',col.lightsea);
+        hObsP3 = dataErrorbar(H.axP3,pr.x,P.C_Mg_liq_obs,effSigma(pr.MgSig,H.sigMg.Value)./expqP);
         xline(H.axP3,pr.x(P.rim_pos),'--','Color',col.red,'LineWidth',1.2,'Label','rim step');
         if bcComplete()          % second rim at the far end (rim-to-rim)
             xline(H.axP3,pr.x(numel(pr.x)-P.rim_pos+1),'--','Color',col.red,'LineWidth',1.2,'Label','rim step');
@@ -484,30 +483,41 @@ if isdeployed, uiwait(fig); end
         xlabel(H.axP3,'x (um)'); ylabel(H.axP3,'Fictive melt Mg (wt.%)');
         if P.customInit
             title(H.axP3,'Melt Mg (apparent, loaded profile with rim reset / final from data)');
-            legend(H.axP3,{'apparent (EPMA)','initial (loaded, rim reset)','eq. with rim'},'Location','best');
+            legend(H.axP3,[hObsP3 hIniP3 hEqP3],{'apparent (EPMA)','initial (loaded, rim reset)','eq. with rim'},'Location','best');
         else
             title(H.axP3,'Reconstructed melt Mg (set rim\_pos here)');
-            legend(H.axP3,{'apparent (EPMA)','initial step','eq. with rim'},'Location','best');
+            legend(H.axP3,[hObsP3 hIniP3 hEqP3],{'apparent (EPMA)','initial step','eq. with rim'},'Location','best');
         end
         padY(H.axP3);
 
         cla(H.axP2); hold(H.axP2,'on');
-        plot(H.axP2,pr.x,P.C_Mg_plg_old,'-','LineWidth',1.6,'Color',col.dark);
-        plot(H.axP2,pr.x,P.C_Mg_plg_new,'-','LineWidth',1.6,'Color',col.lightsea);
-        errorbar(H.axP2,pr.x,pr.Mg,effSigma(pr.MgSig,H.sigMg.Value),'o', ...
-            'MarkerFaceColor',col.sun,'MarkerEdgeColor',col.dark,'MarkerSize',5,'Color',col.dark);
+        hIniP2 = plot(H.axP2,pr.x,P.C_Mg_plg_old,'-','LineWidth',1.6,'Color',col.dark);
+        hEqP2  = plot(H.axP2,pr.x,P.C_Mg_plg_new,'-','LineWidth',1.6,'Color',col.lightsea);
+        hObsP2 = dataErrorbar(H.axP2,pr.x,pr.Mg,effSigma(pr.MgSig,H.sigMg.Value));
         hold(H.axP2,'off');
         xlabel(H.axP2,'x (um)'); ylabel(H.axP2,'Mg_{pl} (wt%)');
         if P.customInit
             title(H.axP2,'Mg-in-plagioclase: loaded initial profile (rim reset) / final / EPMA');
-            legend(H.axP2,{'initial (loaded, rim reset)','final (eq.)','EPMA'},'Location','best');
+            legend(H.axP2,[hIniP2 hEqP2 hObsP2],{'initial (loaded, rim reset)','final (eq.)','EPMA'},'Location','best');
         else
             title(H.axP2,'Mg-in-plagioclase: initial / final / EPMA');
-            legend(H.axP2,{'initial','final (eq.)','EPMA'},'Location','best');
+            legend(H.axP2,[hIniP2 hEqP2 hObsP2],{'initial','final (eq.)','EPMA'},'Location','best');
         end
         padY(H.axP2);
 
         drawAnProfile(H.axPAn);
+    end
+
+    function hMk = dataErrorbar(ax,x,y,e)
+        % Measured points with thin grey error bars. errorbar() draws bars and
+        % markers as one object, so they are split: the bars go to the back of
+        % the axes (behind the model curves), the markers are plotted last (on
+        % top). Returns the marker handle for the legend.
+        hBar = errorbar(ax,x,y,e,'LineStyle','none','Color',[0.6 0.6 0.6], ...
+            'LineWidth',0.5,'CapSize',3);
+        uistack(hBar,'bottom');
+        hMk = plot(ax,x,y,'o','LineStyle','none','MarkerFaceColor',col.sun, ...
+            'MarkerEdgeColor',col.dark,'MarkerSize',5);
     end
 
     function drawAnProfile(ax,stacked)
@@ -561,8 +571,7 @@ if isdeployed, uiwait(fig); end
         % further the model would run past the best fit (drawn behind it)
         hTmax = plot(H.axD1,pr.x,o.c_final,'-','LineWidth',1.4,'Color',col.grey);
         hBest = plot(H.axD1,pr.x,o.c_best,'-','LineWidth',1.8,'Color',col.lightred);
-        hData = errorbar(H.axD1,pr.x,pr.Mg,effSigma(pr.MgSig,H.sigMg.Value),'o', ...
-            'MarkerFaceColor',col.sun,'MarkerEdgeColor',col.dark,'MarkerSize',5,'Color',col.dark);
+        hData = dataErrorbar(H.axD1,pr.x,pr.Mg,effSigma(pr.MgSig,H.sigMg.Value));
         hold(H.axD1,'off');
         ylabel(H.axD1,'Mg_{pl} (wt%)');
         title(H.axD1,sprintf('Best-fit profile  (%.0f days)',o.best_time_days));
@@ -587,8 +596,7 @@ if isdeployed, uiwait(fig); end
         hTmaxU = plot(H.axDu,pr.x,o.c_final./expq,'-','LineWidth',1.4,'Color',col.grey);
         hBestU = plot(H.axDu,pr.x,o.c_best./expq,'-','LineWidth',1.8,'Color',col.lightred);
         % error bars mapped into fictive-melt space: sigma_u = sigma_Mg / K
-        hDataU = errorbar(H.axDu,pr.x,P.C_Mg_liq_obs,effSigma(pr.MgSig,H.sigMg.Value)./expq,'o', ...
-            'MarkerFaceColor',col.sun,'MarkerEdgeColor',col.dark,'MarkerSize',5,'Color',col.dark);
+        hDataU = dataErrorbar(H.axDu,pr.x,P.C_Mg_liq_obs,effSigma(pr.MgSig,H.sigMg.Value)./expq);
         hold(H.axDu,'off');
         xlabel(H.axDu,'x (um)'); ylabel(H.axDu,'Fictive melt Mg (wt.%)');
         lhU = gobjects(1,5);  lhU(1)=hInitU; lhU(2)=hEqU; lhU(3)=hTmaxU; lhU(4)=hBestU; lhU(5)=hDataU;
