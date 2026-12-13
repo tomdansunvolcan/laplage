@@ -151,8 +151,8 @@ Every change to any of these (except the three times below) immediately redraws 
 Partitioning tab so you can see the effect before running anything.
 
 In the example below, the **Mutch2022** partitioning model is chosen, the **rim position** slider is set to node 150, **Boundary conditions** is set to *Rim-to-rim (complete)*, and **upwind advection** is chosen to maintain numerical stability for the abrupt step-like change in An of the example profile 1. **Rim melt Mg (wt%)** is set to 1.92 wt.% and **Interior melt Mg (wt%)** is set to 2.62 wt.%.
-![alt text](images/matlab_forward_walkthrough/window_partitioning_filled.png)
 
+![alt text](images/matlab_forward_walkthrough/window_partitioning_filled.png)
 
 ---
 
@@ -177,6 +177,7 @@ simulation's internal time step, e.g. *"Snapshots at 0.3 yr, 1.37 yr, 13.7 yr (d
 0.0145 days)"*.
 
 For the example below, we entered 0.1, 0.5, and 1 yr.
+
 ![alt text](images/matlab_forward_walkthrough/window_model_run.png)
 ---
 

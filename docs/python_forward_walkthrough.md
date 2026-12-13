@@ -107,6 +107,7 @@ the actual snapshot times used and the simulation's internal time step, e.g.
 *"Snapshots at 0.1 yr, 0.5 yr, 1 yr (dt = 0.0145 days)"*.
 
 For the example loaded, running the model yields the following figures:
+
 ![alt text](images/python_forward_walkthrough/run_forward_model.png)
 
 ---

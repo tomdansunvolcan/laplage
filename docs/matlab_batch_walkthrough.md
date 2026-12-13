@@ -187,7 +187,7 @@ In the example, the duration was increased to 20 yr to accomodate the tail end o
 The bold result line reports median timescale, the ~68% range (median/GSD to
 median×GSD — see the note on geometric SD in the Python README if you want the
 statistical reasoning), and the fit quality (reduced chi-square if Mg sigma-weighted,
-otherwise RMSD).
+otherwise RMSD). In this case, a warning appears stating that the temperature selected is outside the D calibration range.
 
 ![alt text](images/matlab_batch_walkthrough/outputs.png)
 ---
@@ -250,13 +250,14 @@ For our example, we readjust the **rim position** to the first node, and set the
 
 ![alt text](images/matlab_batch_walkthrough/2step_load_fits.png)
 
-3. Click **Quick preview**, **Full Monte Carlo**, or **Run ALL profiles** again. The
+1. Click **Quick preview**, **Full Monte Carlo**, or **Run ALL profiles** again. The
    fit still targets each profile's real EPMA data throughout — only the *initial
    condition* changed, not what's being fit against. The outer rim_pos nodes are
    re-equilibrated to the new rim melt condition; the interior carries over the step-1
    shape.
 
 In the example below, a full Monte Carlo was run. The best fit Mg profile is adequate. In detail, the interior gradient seems now to be sharper than the model fit, implying that the user should enter a duration shorter than the best fit timescale obtained during step 1 to account for added diffusion that happens during step 2.
+
 ![alt text](images/matlab_batch_walkthrough/2step_monte_carlo.png)
 
 ---

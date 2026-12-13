@@ -37,6 +37,7 @@ Tick **Mg in ppm (convert to wt%)** *before* loading if your `.mat`-folder data 
 ppm — for `.xlsx`/`.csv` loads this is ticked automatically (cleaned sheets store ppm).
 
 In the walkthrough example used here, the Mutch2021_profiles.xlsx spreadsheet is used.
+
 ![alt text](images/python_batch_walkthrough/load_window.png)
 
 ---
@@ -124,6 +125,7 @@ In the example below, **profile 2/23** is selected (HOR_1_C1_P2), the **Custom**
   useful for checking parameters before committing to a full run.
 
 For our example profile, the quick fit yields the following results:
+
 ![alt text](images/python_batch_walkthrough/quick_fit.png)
 
 - **Full Monte Carlo** — runs `N samples` Monte Carlo realizations for the *currently
@@ -138,7 +140,8 @@ For our example profile, the quick fit yields the following results:
   inherited/loaded-from-CSV values) are — it does **not** silently use whatever is
   currently showing in the widgets for a different profile.
 
-Setting duration to 20 yr to ensure that the long timescale tail of the distribtuion is covered yields the following results window:
+Setting duration to 20 yr to ensure that the long timescale tail of the distribution is covered yields the following results window for a Monte Carlo run:
+
 ![alt text](images/python_batch_walkthrough/monte_carlo_results.png)
 
 There's also a small **"Demonstration Monte Carlo"** cell further down the notebook
